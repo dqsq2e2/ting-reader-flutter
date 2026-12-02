@@ -145,8 +145,12 @@ class PlayerState extends ChangeNotifier with WidgetsBindingObserver {
   StreamSubscription<int?>? _indexSub;
   StreamSubscription<audio.PlaybackEvent>? _errorSub;
   Timer? _outputRouteTimer;
-  ({String id, String name, int formFactor, String enumerator})?
-      _lastOutputInfo;
+  ({
+    String id,
+    String name,
+    int formFactor,
+    String enumerator
+  })? _lastOutputInfo;
   // 因耳机断开被动暂停时置位；耳机重连且用户未手动干预时自动续播。
   bool _resumeWhenOutputReturns = false;
   bool _outputRouteChecking = false;

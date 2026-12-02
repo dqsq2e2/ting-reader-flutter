@@ -102,8 +102,9 @@ extension _PlayerOutputRoute on PlayerState {
       _resumeWhenOutputReturns = true;
       _pauseForDisconnectedOutput();
     }
-    final resumeOnReturn =
-        !lostPersonalOutput && _resumeWhenOutputReturns && _isPersonalOutput(info);
+    final resumeOnReturn = !lostPersonalOutput &&
+        _resumeWhenOutputReturns &&
+        _isPersonalOutput(info);
     // 蓝牙端点重连时会连续触发多次切换，等设备稳定后再重建。
     _outputRoutePending = true;
     try {

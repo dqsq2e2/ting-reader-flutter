@@ -129,7 +129,8 @@ class WindowsSmtcService {
       _enqueue(() => smtc.enableSmtc());
     }
 
-    final metadataKey = '${book.id}|${chapter.id}|${book.title}|${chapter.title}'
+    final metadataKey =
+        '${book.id}|${chapter.id}|${book.title}|${chapter.title}'
         '|${book.narrator}|${book.author}|${book.coverUrl}';
     if (metadataKey != _metadataKey) {
       _metadataKey = metadataKey;

@@ -318,8 +318,7 @@ class _DesktopSection extends StatelessWidget {
         ),
         DropdownMenuItem(
           value: 'minimize',
-          child: Text(
-              context.localeText('最小化到任务栏', 'Minimize to taskbar')),
+          child: Text(context.localeText('最小化到任务栏', 'Minimize to taskbar')),
         ),
         DropdownMenuItem(
           value: 'tray',
