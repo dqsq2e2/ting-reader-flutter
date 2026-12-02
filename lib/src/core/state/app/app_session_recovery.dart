@@ -1,5 +1,7 @@
 part of '../app_state.dart';
 
+// 凭据恢复、请求合并与账号切换保护。
+// 来源 sliencio/ting-reader-flutter@94ea593
 extension _AppSessionRecovery on AppState {
   void _cancelDirectSessionRecovery() {
     _directRecoveryGeneration++;

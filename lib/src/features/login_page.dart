@@ -436,6 +436,8 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final loginStageValue = _loginStage;
     final appState = AppScope.appOf(context);
+    // 直连恢复失败后显示登录错误。
+    // 来源 sliencio/ting-reader-flutter@94ea593
     final errorValue =
         _error ?? (appState.needsDirectLogin ? appState.connectionError : null);
     final profiles = appState.savedServers;

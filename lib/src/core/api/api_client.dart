@@ -36,6 +36,8 @@ class ApiClient {
   bool Function()? isGatewaySession;
   bool Function()? allowBadCertificate;
   Future<bool> Function()? onGatewaySessionExpired;
+  // 直连会话恢复回调和请求身份。
+  // 来源 sliencio/ting-reader-flutter@94ea593
   Future<bool> Function()? onSessionExpired;
   String Function()? sessionIdentity;
 
@@ -313,6 +315,8 @@ class ApiClient {
   }) async {
     var gatewaySessionExpiredNotified = false;
     final requestAuthRevision = _authRevision;
+    // 直连会话失效检测与安全重试。
+    // 来源 sliencio/ting-reader-flutter@94ea593
     final requestIdentity = sessionIdentity?.call() ?? _baseUrl;
     try {
       final response = await request();
@@ -410,6 +414,8 @@ class ApiClient {
     }
   }
 
+  // 直连会话失效回调及响应判断。
+  // 来源 sliencio/ting-reader-flutter@94ea593
   Future<bool> _notifySessionExpired() async {
     final handler = (isGatewaySession?.call() ?? false)
         ? onGatewaySessionExpired

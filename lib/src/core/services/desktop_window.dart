@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../state/app_state.dart';
 
+// 桌面小窗通道与窗口控制基于 fork。官方版补充状态同步和最大化恢复。
+// 来源 sliencio/ting-reader-flutter@cc9c07f、5947f91、48d9c19
 class DesktopWindow extends ChangeNotifier {
   static final instance = DesktopWindow();
   static const _channel = MethodChannel('ting_reader/window');

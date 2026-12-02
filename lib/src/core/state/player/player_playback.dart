@@ -48,6 +48,8 @@ extension _PlayerPlayback on PlayerState {
       ...chapterList,
       if (chapterList.every((item) => item.id != chapter.id)) chapter,
     ]);
+    // 切章时复用可用的原生队列。
+    // 来源 sliencio/ting-reader-flutter@75ac793、c16fa22
     final reuseQueue = _canReuseAudioQueue(book, nextChapters);
     currentBook = book;
     chapters = nextChapters;
@@ -451,6 +453,8 @@ extension _PlayerPlayback on PlayerState {
     }
   }
 
+  // 从有效进度或片头位置开始播放。
+  // 来源 sliencio/ting-reader-flutter@c0653ea、df853a2
   double _startPositionFor(Book book, Chapter chapter) {
     final intro = _introPositionFor(book, chapter);
     final progress = chapter.progressPosition;
@@ -473,6 +477,8 @@ extension _PlayerPlayback on PlayerState {
     return book.skipIntro.toDouble();
   }
 
+  // 原生切章后的片头定位与状态检查。
+  // 来源 sliencio/ting-reader-flutter@c16fa22、c0653ea
   Future<void> _seekAudioQueueToChapter(
     int index,
     Book book,
@@ -553,6 +559,8 @@ extension _PlayerPlayback on PlayerState {
     }
   }
 
+  // 原生队列自动切章同步及失败章节恢复。
+  // 来源 sliencio/ting-reader-flutter@c16fa22、c0653ea
   void _syncChapterFromAudioIndex(int? index) {
     if (!_usingAudioQueue) return;
     if (index == null || index < 0 || index >= chapters.length) return;
@@ -610,6 +618,8 @@ extension _PlayerPlayback on PlayerState {
     _startProgressTimer();
   }
 
+  // 片尾跳转先检查播放状态与章节是否仍有效。
+  // 来源 sliencio/ting-reader-flutter@c16fa22、df853a2
   void _handleSkipOutro() {
     final book = currentBook;
     final chapter = currentChapter;
@@ -652,6 +662,8 @@ extension _PlayerPlayback on PlayerState {
     }
   }
 
+  // 原生队列错误归属与指定章节恢复。
+  // 来源 sliencio/ting-reader-flutter@c16fa22
   void _handleNativePlaybackError(Object failure) {
     if (_disposed) return;
     final details = failure is PlatformException

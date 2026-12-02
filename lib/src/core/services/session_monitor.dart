@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 
+// 会话健康检查与前台检查。
+// 来源 sliencio/ting-reader-flutter@94ea593
 class SessionMonitor with WidgetsBindingObserver {
   SessionMonitor(
       {required this.enabled,

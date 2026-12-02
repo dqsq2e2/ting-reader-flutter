@@ -119,6 +119,8 @@ extension _AppAuthentication on AppState {
         needsGatewayLogin = false;
         await _prefs?.remove(AppState._gatewayReloginRequiredPrefsKey);
       }
+      // 直连失效后保留会话恢复的错误提示。
+      // 来源 sliencio/ting-reader-flutter@94ea593
       if (!needsDirectLogin) {
         connectionError = textForLocale(
           '连接服务器失败或登录已过期',
@@ -192,6 +194,8 @@ extension _AppAuthentication on AppState {
     CancelToken? cancelToken,
   }) async {
     _throwIfLoginCancelled(cancelToken);
+    // 重新登录前取消上一会话的恢复请求。
+    // 来源 sliencio/ting-reader-flutter@94ea593
     _cancelDirectSessionRecovery();
     connectionError = null;
     api.setClientHeaders(await buildClientDeviceHeaders());
@@ -509,6 +513,8 @@ extension _AppAuthentication on AppState {
   }
 
   Future<void> _enterOfflineSession() async {
+    // 进入离线模式时取消待完成的会话恢复。
+    // 来源 sliencio/ting-reader-flutter@94ea593
     _cancelDirectSessionRecovery();
     needsDirectLogin = false;
     _prefs ??= await SharedPreferences.getInstance();
@@ -526,6 +532,8 @@ extension _AppAuthentication on AppState {
   }
 
   Future<void> _logoutSession() async {
+    // 退出时取消待完成的会话恢复。
+    // 来源 sliencio/ting-reader-flutter@94ea593
     _cancelDirectSessionRecovery();
     needsDirectLogin = false;
     _gatewayRecoveryCancelToken?.cancel('User signed out');

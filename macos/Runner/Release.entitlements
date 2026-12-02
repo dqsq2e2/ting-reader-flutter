@@ -6,6 +6,7 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- 本地音频代理的监听权限。来源 sliencio/ting-reader-flutter@d1f8e5b -->
 	<key>com.apple.security.network.server</key>
 	<true/>
 </dict>

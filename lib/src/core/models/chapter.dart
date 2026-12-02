@@ -34,6 +34,8 @@ class Chapter {
 
   bool get isSegmented => startTime != null && endTime != null;
 
+  // 章节缓存序列化字段。
+  // 来源 sliencio/ting-reader-flutter@c64017c
   Map<String, dynamic> toJson() => {
         'id': id,
         'book_id': bookId,

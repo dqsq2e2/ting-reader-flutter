@@ -58,6 +58,8 @@ static gboolean handle_window_state(GtkWidget*, GdkEventWindowState* event, gpoi
   return FALSE;
 }
 
+// GTK 窗口通道基于 fork。官方版补小窗与最大化的状态同步。
+// 来源 sliencio/ting-reader-flutter@48d9c19
 static gboolean handle_window_close(GtkWidget*, GdkEvent*, gpointer data) {
   MyApplication* self = MY_APPLICATION(data);
   if (g_strcmp0(self->close_behavior, "exit") == 0) {

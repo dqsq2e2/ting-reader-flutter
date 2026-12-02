@@ -120,6 +120,8 @@ static NSMutableDictionary *nowPlayingInfo = nil;
         commands[8] = commandCenter.changePlaybackPositionCommand;
     }
     [commandCenter.changePlaybackRateCommand setEnabled:YES];
+    // 注册并持续启用耳机播放及切章指令。
+    // 来源 sliencio/ting-reader-flutter@c496f3c
     for (MPRemoteCommand *command in @[
         commandCenter.playCommand, commandCenter.pauseCommand,
         commandCenter.togglePlayPauseCommand,
@@ -305,6 +307,8 @@ static NSMutableDictionary *nowPlayingInfo = nil;
 
     if (@available(iOS 10.0, macOS 10.12.2, *)) {
         updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyMediaType value:@(MPNowPlayingInfoMediaTypeAudio)];
+        // 向 Now Playing 上报队列长度与位置。
+        // 来源 sliencio/ting-reader-flutter@2340a80
         NSDictionary *extras = [mediaItem objectForKey:@"extras"];
         id queueCount = [extras isKindOfClass:[NSDictionary class]] ? [extras objectForKey:@"queueCount"] : nil;
         id queueIndex = [extras isKindOfClass:[NSDictionary class]] ? [extras objectForKey:@"queueIndex"] : nil;
@@ -356,6 +360,8 @@ static NSMutableDictionary *nowPlayingInfo = nil;
 - (void) updateControl:(enum MediaAction)action {
     MPRemoteCommand *command = commands[action];
     if (command == (id)[NSNull null]) return;
+    // 切换播放状态时保留耳机指令回调。
+    // 来源 sliencio/ting-reader-flutter@c496f3c
     // Keep transport handlers registered across state changes.
     if (action == APlay || action == APause || action == APlayPause ||
         action == ASkipToNext || action == ASkipToPrevious) {
@@ -487,6 +493,8 @@ static NSMutableDictionary *nowPlayingInfo = nil;
     }
 }
 
+// 耳机事件去重与按 Now Playing 速率判断切换方向。
+// 来源 sliencio/ting-reader-flutter@9d70919、2628581、0fa6772
 - (BOOL)acceptPlaybackEvent:(MPRemoteCommandEvent *)event {
     if (lastPlaybackEvent != nil &&
         (event == lastPlaybackEvent || event.timestamp == lastPlaybackEvent.timestamp)) return NO;

@@ -48,6 +48,8 @@ class AppState extends ChangeNotifier {
         fnConnect = fnConnect ?? FnConnectClient(),
         _secureStorage = secureStorage ??
             const FlutterSecureStorage(
+              // macOS 临时签名版的钥匙串设置。
+              // 来源 sliencio/ting-reader-flutter@ff73215
               mOptions: MacOsOptions(usesDataProtectionKeychain: false),
             ) {
     app_time_zone.initializeApplicationTimeZones();
@@ -56,6 +58,8 @@ class AppState extends ChangeNotifier {
     api.allowBadCertificate =
         () => serverMode == ServerProfileMode.fnosGateway && fnConnectIgnoreSsl;
     api.onGatewaySessionExpired = _handleGatewaySessionExpired;
+    // 接入直连会话恢复和身份校验。
+    // 来源 sliencio/ting-reader-flutter@94ea593
     api.onSessionExpired = _handleDirectSessionExpired;
     api.sessionIdentity = () => _sessionIdentity;
   }
@@ -152,6 +156,8 @@ class AppState extends ChangeNotifier {
   bool needsDirectLogin = false;
   String get _sessionIdentity =>
       '${serverMode.name}|$serverUrl|$localServerUrl|$fnId|${user?.id}|${user?.username}';
+  // 会话监控与恢复回调接线。
+  // 来源 sliencio/ting-reader-flutter@94ea593
   late final SessionMonitor _sessionMonitor = SessionMonitor(
     enabled: () =>
         !_disposed &&
@@ -350,6 +356,8 @@ class AppState extends ChangeNotifier {
     await _handleGatewaySessionExpired();
   }
 
+  // 按连接模式恢复会话并触发检查。
+  // 来源 sliencio/ting-reader-flutter@94ea593
   Future<bool> recoverSession() => serverMode == ServerProfileMode.fnosGateway
       ? _handleGatewaySessionExpired()
       : _handleDirectSessionExpired();

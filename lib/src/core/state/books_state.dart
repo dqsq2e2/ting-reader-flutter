@@ -374,6 +374,8 @@ class BookDetailState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // 书籍详情先呈现缓存、后台刷新。官方版接入统一缓存。
+  // 来源 sliencio/ting-reader-flutter@cc9c07f、c64017c
   Future<void> load({String? initialChapter}) async {
     if (!_active) return;
     _loadToken?.cancel('Book details reloaded');
@@ -672,6 +674,8 @@ class BookshelfState extends ChangeNotifier {
   String sortBy = 'created_at';
   String searchQuery = '';
 
+  // 书架快照与账号变化时的失效处理。官方版接入统一缓存。
+  // 来源 sliencio/ting-reader-flutter@c0653ea、c64017c
   Future<void> load() async {
     if (_disposed) return;
     _loadToken?.cancel('Shelf query replaced');

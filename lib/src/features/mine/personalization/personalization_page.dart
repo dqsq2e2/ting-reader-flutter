@@ -379,6 +379,8 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
               autoPreload: _autoPreload,
               autoCache: _autoCache,
               ignoreAudioFocus: _ignoreAudioFocus,
+              // 混音开关仅在 Android 展示。
+              // 来源 sliencio/ting-reader-flutter@9eaba9a
               showAudioFocusSetting:
                   Theme.of(context).platform == TargetPlatform.android,
               onSpeed: (value) {

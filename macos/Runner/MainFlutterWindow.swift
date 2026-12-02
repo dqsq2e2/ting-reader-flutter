@@ -1,6 +1,8 @@
 import Cocoa
 import FlutterMacOS
 
+// macOS 窗口通道基于 fork。官方版补最大化和全屏前退出小窗。
+// 来源 sliencio/ting-reader-flutter@48d9c19
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private var windowChannel: FlutterMethodChannel?
   private var normalFrame: NSRect?

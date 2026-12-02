@@ -1,3 +1,5 @@
+// Windows 任务栏退出任务的注册与派发。
+// 来源 sliencio/ting-reader-flutter@5947f91
 #include "window_tasks.h"
 
 #include <propkey.h>

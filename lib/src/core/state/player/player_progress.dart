@@ -99,6 +99,8 @@ class _PlayerProgress {
     }
   }
 
+  // 进度连接的心跳、断线重连与会话恢复。
+  // 来源 sliencio/ting-reader-flutter@94ea593
   Future<WebSocket?> _ensureSocket() async {
     if (_blocked) return null;
     _wantSocket = true;

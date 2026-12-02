@@ -115,6 +115,8 @@ class TingReaderApp extends StatelessWidget {
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (context, child) {
             final content = DesktopWindowHost(
+              // 小窗打开章节列表前恢复主窗口的流程。
+              // 来源 sliencio/ting-reader-flutter@5947f91
               openChapters: () async {
                 await DesktopWindow.instance.setMini(false);
                 final context = _navigatorKey.currentContext;

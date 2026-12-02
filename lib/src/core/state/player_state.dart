@@ -105,6 +105,8 @@ class PlayerState extends ChangeNotifier with WidgetsBindingObserver {
       }
     });
     _indexSub = _audio.currentIndexStream.listen(_syncChapterFromAudioIndex);
+    // 监听原生队列错误。系统媒体键接入音频会话准备。
+    // 来源 sliencio/ting-reader-flutter@c16fa22、c1e4650
     _errorSub = _audio.playbackEventStream
         .listen((_) {}, onError: _handleNativePlaybackError);
     if (!kIsWeb) {

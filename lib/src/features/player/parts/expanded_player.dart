@@ -340,6 +340,8 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
           ],
         );
 
+        // 沉浸式播放器的快捷操作和播放控件编排。官方版适配横竖屏布局。
+        // 来源 sliencio/ting-reader-flutter@c28a4d0
         final quickActions = Row(
           children: [
             Expanded(

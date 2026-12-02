@@ -28,6 +28,8 @@ part 'parts/playback_menus.dart';
 part 'parts/player_controls.dart';
 part 'parts/theme_utils.dart';
 
+// 播放条章节入口使用的章节弹层。
+// 来源 sliencio/ting-reader-flutter@cc9c07f
 Future<void> showPlayerChapters(
     BuildContext context, PlayerState player) async {
   if (!player.hasChapter) return;
@@ -304,6 +306,8 @@ class _MiniPlayerState extends State<MiniPlayer> {
                                 IconButton(
                                   tooltip:
                                       context.localeText('章节列表', 'Chapters'),
+                                  // 桌面播放条的章节入口。
+                                  // 来源 sliencio/ting-reader-flutter@cc9c07f
                                   icon: Icon(Icons.queue_music_rounded,
                                       color: subduedAccent),
                                   onPressed: () =>
@@ -382,6 +386,8 @@ class _MiniPlayerState extends State<MiniPlayer> {
                           SizedBox(width: veryTiny ? 14 : 16),
                           IconButton(
                             tooltip: context.localeText('章节列表', 'Chapters'),
+                            // 窄屏播放条的章节入口。
+                            // 来源 sliencio/ting-reader-flutter@cc9c07f
                             icon: Icon(Icons.queue_music_rounded,
                                 color: subduedAccent),
                             onPressed: () =>

@@ -13,6 +13,8 @@ import 'package:ting_reader_flutter/src/core/state/app_state.dart';
 
 const _user = {'id': 'reader', 'username': 'reader', 'role': 'user'};
 
+// 会话恢复、并发请求和账号切换回归测试。
+// 来源 sliencio/ting-reader-flutter@94ea593
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {

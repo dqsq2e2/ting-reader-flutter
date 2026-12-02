@@ -890,6 +890,8 @@ void main() {
     expect(app.api.durationUpdates, isEmpty);
   });
 
+  // 播放启动和原生队列复用测试。
+  // 来源 sliencio/ting-reader-flutter@75ac793
   test('starting a chapter does not await the end of playback', () async {
     native.holdPlayback = true;
     final item = chapter('/data/chapter.mp3');
@@ -1041,6 +1043,8 @@ void main() {
     });
   }
 
+  // 片头片尾与原生切章回归用例。
+  // 来源 sliencio/ting-reader-flutter@c16fa22、c0653ea、df853a2
   test('回归_暂停时进入片尾不切章，继续播放后只跳到下一章的片头位置', () async {
     final playbackBook = book.copyWith(skipIntro: 30, skipOutro: 15);
     final first = chapter('/data/first.mp3', id: 'first');
@@ -1147,6 +1151,8 @@ void main() {
     expect(native.seeks.where((item) => item['index'] == 2), isEmpty);
   });
 
+  // 原生队列结束与预加载错误恢复用例。
+  // 来源 sliencio/ting-reader-flutter@c16fa22
   test('回归_队列播放结束后一次点击即可重新加载并播放当前章', () async {
     final item = chapter('/data/first.mp3', id: 'first');
     await player.playChapter(book, [item], item);
@@ -1236,6 +1242,8 @@ void main() {
     expect(player.error, isNull);
   });
 
+  // Apple 耳机暂停和恢复测试。
+  // 来源 sliencio/ting-reader-flutter@3856b4c、9d70919、0912c53
   test('Apple headset toggle remains enabled after pause and resume', () async {
     await startFocusPlayback();
     // 核对实际传给 iOS 的 controls 与 systemActions 合并后的命令位图。

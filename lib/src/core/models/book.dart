@@ -55,6 +55,8 @@ class Book {
   final String? chapterRegex;
   final double progressPercent;
 
+  // 书籍缓存序列化字段。
+  // 来源 sliencio/ting-reader-flutter@c64017c
   Map<String, dynamic> toJson() => {
         'id': id,
         'library_id': libraryId,

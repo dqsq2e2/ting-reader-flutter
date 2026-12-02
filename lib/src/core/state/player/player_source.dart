@@ -2,6 +2,8 @@ part of '../player_state.dart';
 
 /// Audio source construction, local downloads and notification metadata.
 extension _PlayerSources on PlayerState {
+  // 原生队列复用与切章失败回退。
+  // 来源 sliencio/ting-reader-flutter@75ac793、c16fa22
   bool _canReuseAudioQueue(Book book, List<Chapter> nextChapters) {
     if (book.libraryType == 'source' ||
         _usingSegmentSource ||
@@ -328,6 +330,8 @@ extension _PlayerSources on PlayerState {
             appState.usesActiveOrigin(artUri.toString())
         ? _streamHeaders
         : null;
+    // 向系统媒体会话上报队列位置。
+    // 来源 sliencio/ting-reader-flutter@2340a80
     final chapterIndex = chapters.indexWhere((item) => item.id == chapter.id);
     return MediaItem(
       id: chapter.id,

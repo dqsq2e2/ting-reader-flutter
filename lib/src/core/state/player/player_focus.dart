@@ -2,11 +2,15 @@ part of '../player_state.dart';
 
 /// Audio focus, interruption handling and headset disconnection.
 extension _PlayerAudioFocus on PlayerState {
+  // 系统媒体键播放前的音频会话准备。
+  // 来源 sliencio/ting-reader-flutter@c1e4650
   Future<void> _prepareBackgroundPlayback() async {
     await _audioSessionReady;
     if (!_disposed) await _configureAudioSession();
   }
 
+  // iOS 保持音频焦点管理，混音设置限于 Android。
+  // 来源 sliencio/ting-reader-flutter@9eaba9a、c1e4650
   Future<void> _setAudioFocusPolicy(bool value) async {
     if (defaultTargetPlatform == TargetPlatform.iOS) value = false;
     if (!kIsWeb) {

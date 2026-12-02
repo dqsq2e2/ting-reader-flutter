@@ -8,6 +8,8 @@
 
 #include "flutter_window.h"
 #include "utils.h"
+// 任务栏退出命令接线。
+// 来源 sliencio/ting-reader-flutter@5947f91
 #include "window_tasks.h"
 #include <algorithm>
 

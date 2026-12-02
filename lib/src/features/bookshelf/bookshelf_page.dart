@@ -112,6 +112,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // 页面隐藏时关闭过滤菜单。
+    // 来源 sliencio/ting-reader-flutter@28ec459
     if (!TickerMode.valuesOf(context).enabled) _closeFilterMenu();
     final app = AppScope.appOf(context);
     if (_libraryRevision != app.libraryRevision) {

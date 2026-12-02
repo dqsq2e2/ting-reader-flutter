@@ -37,6 +37,8 @@ bool FlutterWindow::OnCreate() {
   AppendMenu(system_menu, MF_SEPARATOR, 0, nullptr);
   AppendMenu(system_menu, MF_STRING, kExitSystemMenuCommand, L"退出软件");
 
+  // Windows 窗口通道基于 fork。官方版补小窗最大化恢复。
+  // 来源 sliencio/ting-reader-flutter@cc9c07f、5947f91
   window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "ting_reader/window",
       &flutter::StandardMethodCodec::GetInstance());
@@ -153,6 +155,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
 }
 
+// 保存与还原窗口位置、尺寸和置顶状态。官方版增加状态回传。
+// 来源 sliencio/ting-reader-flutter@cc9c07f
 void FlutterWindow::SetMiniMode(bool enabled) {
   if (mini_mode_ == enabled) return;
   const HWND window = GetHandle();

@@ -102,6 +102,8 @@ void main() {
     channel.setMethodCallHandler(null);
   });
 
+  // 原生窗口切换测试。平台范围覆盖扩展到 macOS 和 Linux。
+  // 来源 sliencio/ting-reader-flutter@cc9c07f、48d9c19
   test('mini mode toggles the existing native window', () async {
     final window = DesktopWindow();
     addTearDown(window.dispose);
@@ -185,6 +187,8 @@ void main() {
     expect(window.isMini, isFalse);
   });
 
+  // 最小化模式下窗口控制与显式退出测试。
+  // 来源 sliencio/ting-reader-flutter@5947f91
   test('caption controls and explicit exit remain available in minimize mode',
       () async {
     final window = DesktopWindow()..closeBehavior = 'minimize';

@@ -220,6 +220,8 @@ jobs:
   macos:
     name: macOS
     needs: [dependencies, quality]
+    # Apple 构建环境与工具链检查。
+    # 来源 sliencio/ting-reader-flutter@a45e714、4ad157a
     runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -256,6 +258,8 @@ jobs:
   ios:
     name: iOS self-sign IPA
     needs: [dependencies, quality]
+    # Apple 构建环境与工具链检查。
+    # 来源 sliencio/ting-reader-flutter@a45e714、4ad157a
     runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer

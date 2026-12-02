@@ -21,6 +21,8 @@ bool _audioFocusEnabled = true;
 
 /// Provides the [init] method to initialise just_audio for background playback.
 class JustAudioBackground {
+  // 播放前准备回调供应用和系统媒体键共用。
+  // 来源 sliencio/ting-reader-flutter@174a81c
   static Future<void> Function()? _beforePlay;
 
   /// 应用内播放和系统媒体按钮共用续播准备逻辑。
@@ -218,6 +220,8 @@ class _JustAudioPlayer extends AudioPlayerPlatform {
           _androidAudioSessionId = event['value'] as int?;
           broadcastPlaybackEvent();
           break;
+        // 接收原生播放与预加载错误。
+        // 来源 sliencio/ting-reader-flutter@c16fa22
         case 'playbackError':
           if (!eventController.isClosed) {
             eventController.addError(
@@ -464,6 +468,8 @@ class _PlayerAudioHandler extends BaseAudioHandler
   Future<void> _init(InitRequest initRequest) async {
     final player = await _platform.init(initRequest);
     _playerCompleter.complete(player);
+    // 转发原生播放与预加载错误。
+    // 来源 sliencio/ting-reader-flutter@c16fa22
     // 原生预加载错误也要传回应用；在广播前统一处理，避免多个订阅重复报错。
     final playbackEventMessageStream = player.playbackEventMessageStream
         .handleError((Object failure, StackTrace stackTrace) {
@@ -756,6 +762,8 @@ class _PlayerAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> skipToNext() async {
+    // 系统媒体键切章交由应用的播放控制器处理。
+    // 来源 sliencio/ting-reader-flutter@9eaba9a
     // 耳机切章与界面共用片头定位、睡眠定时及失败恢复逻辑。
     if (_externalNextHandler != null) {
       if (_externalBool(_externalHasNextHandler)) {
@@ -1039,6 +1047,8 @@ class _PlayerAudioHandler extends BaseAudioHandler
     playbackState.add(playbackState.nvalue!.copyWith(
       controls: controls,
       systemActions: {
+        // 保持播放、暂停及耳机切换动作可用。
+        // 来源 sliencio/ting-reader-flutter@0912c53、3856b4c
         // 与当前播放状态一致，不能让系统在播放时仍把耳机按键解释为播放。
         playPauseAction,
         // 双击切换命令独立于明确的播放、暂停命令，始终保留。

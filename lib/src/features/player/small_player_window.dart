@@ -6,6 +6,8 @@ import '../../core/utils/urls.dart';
 import '../../shared/app_scope.dart';
 import '../../shared/common/media_widgets.dart';
 
+// 桌面小窗基于 fork。官方版补独立章节按钮和进度拖动预览。
+// 来源 sliencio/ting-reader-flutter@cc9c07f、5947f91
 class SmallPlayerWindow extends StatefulWidget {
   const SmallPlayerWindow({super.key, required this.openChapters});
   final Future<void> Function() openChapters;

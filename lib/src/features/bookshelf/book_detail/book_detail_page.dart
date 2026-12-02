@@ -85,6 +85,8 @@ class _BookDetailPageState extends State<BookDetailPage> {
 
   void _bindDetail() {
     final app = AppScope.appOf(context);
+    // 详情页接入持久缓存的做法。官方版使用统一缓存。
+    // 来源 sliencio/ting-reader-flutter@c64017c
     _detail = BookDetailState(app.api, widget.bookId, cache: app.libraryCache)
       ..addListener(_detailChanged);
     _load();

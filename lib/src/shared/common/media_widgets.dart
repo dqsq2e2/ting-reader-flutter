@@ -367,6 +367,8 @@ class _CoverImageState extends State<CoverImage> with WidgetsBindingObserver {
     );
   }
 
+  // 封面缓存下载及解码校验。官方版适配统一缓存。
+  // 来源 sliencio/ting-reader-flutter@c64017c、115c59a
   Widget _cachedImage(
       BuildContext context, String url, Map<String, String> headers) {
     final app = AppScope.appOf(context);

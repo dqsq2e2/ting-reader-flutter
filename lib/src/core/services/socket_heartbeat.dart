@@ -1,5 +1,7 @@
 import 'dart:async';
 
+// WebSocket 心跳与超时检测。
+// 来源 sliencio/ting-reader-flutter@94ea593
 class SocketHeartbeat {
   SocketHeartbeat(
       {required this.sendPing,

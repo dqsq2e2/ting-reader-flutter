@@ -587,6 +587,8 @@ extension _PlaybackMenus on _ExpandedPlayerState {
     episodeController.dispose();
   }
 
+  // 键盘避让和主动收起键盘参考 fork 的播放设置弹窗。
+  // 来源 sliencio/ting-reader-flutter@df853a2
   Future<void> _openPlaybackSettings(PlayerState player, Book book) async {
     final introController =
         TextEditingController(text: book.skipIntro.toString());

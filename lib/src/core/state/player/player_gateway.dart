@@ -145,6 +145,8 @@ extension _PlayerGateway on PlayerState {
       (appState.api.isGatewaySession?.call() ?? false);
 
   Future<void> _handlePlaybackCompleted(audio.PlayerState state) async {
+    // 忽略切章中的完成事件，保护原生队列连续播放。
+    // 来源 sliencio/ting-reader-flutter@c16fa22
     if (_disposed || _suppressPositionUpdates || _applyingQueueStartSeek) {
       return;
     }

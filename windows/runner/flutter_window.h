@@ -25,6 +25,8 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // Windows 小窗模式的原生通道与窗口状态字段。
+  // 来源 sliencio/ting-reader-flutter@cc9c07f
   void SetMiniMode(bool enabled);
   bool mini_mode_ = false;
   std::string close_behavior_ = "exit";

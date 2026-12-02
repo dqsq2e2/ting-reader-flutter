@@ -434,6 +434,8 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  // 切换主页面时保留页面状态。
+  // 来源 sliencio/ting-reader-flutter@28ec459
   Widget _page() {
     final app = AppScope.appOf(context);
     final identity =

@@ -4,6 +4,8 @@ import '../../core/services/desktop_window.dart';
 import '../../core/utils/locale.dart';
 import 'small_player_window.dart';
 
+// 桌面窗口容器基于 fork。官方版调整标题栏和小窗切换。
+// 来源 sliencio/ting-reader-flutter@5947f91、48d9c19
 class DesktopWindowHost extends StatefulWidget {
   const DesktopWindowHost(
       {super.key, required this.child, required this.openChapters});
@@ -155,6 +157,8 @@ class _WindowTitleBar extends StatelessWidget {
 
 enum WindowCaptionAction { mini, restore, minimize, maximize, close }
 
+// 窗口标题栏图标的绘制。
+// 来源 sliencio/ting-reader-flutter@f523e6c
 class WindowCaptionIcon extends StatelessWidget {
   const WindowCaptionIcon(this.action, {super.key});
   final WindowCaptionAction action;

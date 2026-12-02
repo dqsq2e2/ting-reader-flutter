@@ -26,6 +26,7 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
+	<!-- 局域网访问说明与传输配置。来源 sliencio/ting-reader-flutter@9eaba9a -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>连接你选择的局域网听悦或 NAS 服务，浏览书籍、播放音频和下载章节。</string>
 	<key>NSAppTransportSecurity</key>
