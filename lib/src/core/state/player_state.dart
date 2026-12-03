@@ -27,7 +27,6 @@ import '../services/desktop_window.dart';
 part 'player/player_progress.dart';
 part 'player/player_focus.dart';
 part 'player/player_playback.dart';
-part 'player/player_auto_resume.dart';
 part 'player/player_output_route.dart';
 part 'player/player_gateway.dart';
 part 'player/player_source.dart';
@@ -155,7 +154,8 @@ class PlayerState extends ChangeNotifier with WidgetsBindingObserver {
   bool _resumeWhenOutputReturns = false;
   bool _outputRouteChecking = false;
   bool _outputRoutePending = false;
-  bool _outputRouteChanging = false;
+  Future<void>? _outputRebind;
+  int _outputIntentRevision = 0;
   // 上轮因正在起播等原因未能重建时置位，下一轮用当前播放状态重试。
   bool _outputRebindRetry = false;
   StreamSubscription<audio_session.AudioInterruptionEvent>? _interruptionSub;
@@ -226,7 +226,6 @@ class PlayerState extends ChangeNotifier with WidgetsBindingObserver {
   ({int play, int seek})? _completedPlaybackOperation;
   bool _gatewayReauthenticationPending = false;
   bool _resumeAfterGatewayReauthentication = false;
-  bool _autoResumeAttempted = false;
   int _mediaAuthRevision = -1;
   double _furthestChapterPosition = 0;
   // 睡眠定时按集数：集数用完时阻止 playChapter 的 _playWithSession 自动起播，
@@ -356,19 +355,43 @@ class PlayerState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> playChapter(
       Book book, List<Chapter> chapterList, Chapter chapter,
-      {double? startAt}) {
+      {double? startAt}) async {
+    _cancelOutputResume();
+    if (_outputRebind case final pending?) await pending;
+    if (_disposed) return;
     _lastRecoveredQueueChapterId = null;
-    _resumeWhenOutputReturns = false;
-    return _playChapter(book, chapterList, chapter, startAt: startAt);
+    await _playChapter(book, chapterList, chapter, startAt: startAt);
   }
 
-  Future<void> togglePlay() => _togglePlayback();
-  Future<void> autoResumeLastSession() => _autoResumeLastSession();
-  Future<void> pause() => _pausePlayback();
-  Future<void> seek(double seconds) => _seekPlayback(seconds);
-  Future<void> nextChapter({bool fromOutro = false}) =>
-      _nextChapter(fromOutro: fromOutro);
-  Future<void> previousChapter() => _previousChapter();
+  Future<void> togglePlay() async {
+    _cancelOutputResume();
+    if (_outputRebind case final pending?) await pending;
+    if (!_disposed) await _togglePlayback();
+  }
+
+  Future<void> pause() async {
+    _cancelOutputResume();
+    if (_outputRebind case final pending?) await pending;
+    if (!_disposed) await _pausePlayback();
+  }
+
+  Future<void> seek(double seconds) async {
+    if (_outputRebind case final pending?) await pending;
+    if (!_disposed) await _seekPlayback(seconds);
+  }
+
+  Future<void> nextChapter({bool fromOutro = false}) async {
+    if (!fromOutro) _cancelOutputResume();
+    if (_outputRebind case final pending?) await pending;
+    if (!_disposed) await _nextChapter(fromOutro: fromOutro);
+  }
+
+  Future<void> previousChapter() async {
+    _cancelOutputResume();
+    if (_outputRebind case final pending?) await pending;
+    if (!_disposed) await _previousChapter();
+  }
+
   String streamUrl(String chapterId, {String? transcodeFormat, double? seek}) =>
       _buildStreamUrl(chapterId, transcodeFormat: transcodeFormat, seek: seek);
 

@@ -137,13 +137,16 @@ class WindowsSmtcService {
       // 切章后进度基线失效，否则新旧位置差不足一秒时会跳过时间轴下发。
       _positionMs = -1;
       _endMs = -1;
-      _enqueue(() => smtc.updateMetadata(MusicMetadata(
-            title: chapter.title,
-            album: book.title,
-            artist: _artistFor(book),
-            albumArtist: book.author,
-            thumbnail: _thumbnailFor(book),
-          )));
+      _enqueue(() async {
+        await smtc.clearMetadata();
+        await smtc.updateMetadata(MusicMetadata(
+          title: chapter.title,
+          album: book.title,
+          artist: _artistFor(book),
+          albumArtist: book.author,
+          thumbnail: _thumbnailFor(book),
+        ));
+      });
     }
 
     final playing = _player.isPlaying;

@@ -38,138 +38,130 @@ extension _PlayerOutputRoute on PlayerState {
     );
   }
 
+  void _cancelOutputResume() {
+    _resumeWhenOutputReturns = false;
+    _outputIntentRevision++;
+  }
+
   Future<void> _checkOutputRoute() async {
-    if (_disposed ||
-        _outputRouteChecking ||
-        _outputRoutePending ||
-        _outputRouteChanging) {
-      return;
-    }
+    if (_disposed || _outputRouteChecking || _outputRoutePending) return;
     if (currentBook == null || currentChapter == null) {
       _lastOutputInfo = null;
       _outputRebindRetry = false;
+      _cancelOutputResume();
       return;
     }
     _outputRouteChecking = true;
-    ({String id, String name, int formFactor, String enumerator})? info;
     try {
-      info = await DesktopWindow.instance.audioOutputInfo();
-    } finally {
-      _outputRouteChecking = false;
-    }
-    if (_disposed) return;
-    final previous = _lastOutputInfo;
-    if (info == null) {
-      // 没有可用的默认输出（例如蓝牙断开后系统短暂无端点）：只要原先在
-      // 私有输出上播放，就立即暂停，避免"进度在走但没有声音"。
-      if (_isPersonalOutput(previous) && _audio.playing) {
-        _resumeWhenOutputReturns = true;
-        _pauseForDisconnectedOutput();
-      }
-      return;
-    }
-    if (previous == null) {
-      // 首次观测只建立基线：此时播放器刚加载完章节，不能当成设备切换去重建，
-      // 否则会把启动续播重开成暂停。
-      _lastOutputInfo = info;
-      return;
-    }
-    if (previous.id == info.id) {
-      if (!_outputRebindRetry) return;
-      // 上一轮需要重建但被推迟（例如正在起播），用当前播放状态重试。
-      _outputRebindRetry = false;
-      _outputRoutePending = true;
-      try {
-        final handled = await _rebindAudioOutput(
-          resumePlaying:
-              _resumeWhenOutputReturns || isPlaying || _audio.playing,
-        );
-        _outputRebindRetry = !handled;
-        if (handled && _resumeWhenOutputReturns) {
-          _resumeWhenOutputReturns = false;
-        }
-      } finally {
-        _outputRoutePending = false;
-      }
-      return;
-    }
-    // 先记录，避免设备切换期间每个轮询周期都重复暂停/上报。
-    _lastOutputInfo = info;
-    final lostPersonalOutput =
-        _isPersonalOutput(previous) && !_isPersonalOutput(info);
-    final wasPlaying = isPlaying || _audio.playing;
-    if (lostPersonalOutput && wasPlaying) {
-      _resumeWhenOutputReturns = true;
-      _pauseForDisconnectedOutput();
-    }
-    final resumeOnReturn = !lostPersonalOutput &&
-        _resumeWhenOutputReturns &&
-        _isPersonalOutput(info);
-    // 蓝牙端点重连时会连续触发多次切换，等设备稳定后再重建。
-    _outputRoutePending = true;
-    try {
-      await Future<void>.delayed(const Duration(milliseconds: 800));
-      if (_disposed) return;
-      final latest = await DesktopWindow.instance.audioOutputInfo();
-      if (_disposed || latest == null) return;
-      if (latest.id != info.id) {
-        // 设备在等待期间又变回去了：播放器仍然绑定原端点，无需重建。
-        if (latest.id == previous.id) {
-          _lastOutputInfo = latest;
+      final info = await DesktopWindow.instance.audioOutputInfo();
+      if (_disposed || currentChapter == null) return;
+      final previous = _lastOutputInfo;
+      if (info == null) {
+        if (_isPersonalOutput(previous)) {
+          _outputRebindRetry = true;
+          if (_audio.playing || _connectingPlayback) {
+            _resumeWhenOutputReturns = true;
+            _pauseForDisconnectedOutput();
+          }
         }
         return;
       }
-      // 起播期间 isPlaying 可能滞后于原生播放器，重建时以最新状态为准。
-      final handled = await _rebindAudioOutput(
-        resumePlaying: resumeOnReturn ||
-            (wasPlaying && !lostPersonalOutput) ||
-            (!lostPersonalOutput && (isPlaying || _audio.playing)),
+      _lastOutputInfo = info;
+      if (previous == null) return;
+      final changed = previous.id != info.id;
+      final lostPersonalOutput =
+          _isPersonalOutput(previous) && !_isPersonalOutput(info);
+      if (lostPersonalOutput && (_audio.playing || _connectingPlayback)) {
+        _resumeWhenOutputReturns = true;
+        _pauseForDisconnectedOutput();
+      }
+      if (changed) _outputRebindRetry = true;
+      if (!_outputRebindRetry) return;
+
+      _outputRoutePending = true;
+      if (changed) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      }
+      if (_disposed) return;
+      final latest = await DesktopWindow.instance.audioOutputInfo();
+      if (_disposed || latest == null || latest.id != info.id) return;
+      if (_connectingPlayback || _applyingQueueStartSeek) return;
+
+      final resume =
+          _resumeWhenOutputReturns ? _isPersonalOutput(latest) : _audio.playing;
+      final revision = _outputIntentRevision;
+      final operation = _rebindAudioOutput(
+        endpointId: latest.id,
+        resumePlaying: resume,
+        intentRevision: revision,
       );
-      _lastOutputInfo = latest;
-      _outputRebindRetry = !handled;
-      if (handled && resumeOnReturn) _resumeWhenOutputReturns = false;
+      _outputRebind = operation;
+      try {
+        await operation;
+      } finally {
+        _outputRebind = null;
+      }
+    } catch (error) {
+      debugPrint('rebind audio output failed: $error');
     } finally {
       _outputRoutePending = false;
+      _outputRouteChecking = false;
     }
   }
 
-  Future<bool> _rebindAudioOutput({required bool resumePlaying}) async {
-    if (_disposed || _outputRouteChanging || _connectingPlayback) return false;
+  Future<void> _rebindAudioOutput({
+    required String endpointId,
+    required bool resumePlaying,
+    required int intentRevision,
+  }) async {
     final book = currentBook;
     final chapter = currentChapter;
-    if (book == null || chapter == null || chapters.isEmpty) return true;
-    if (_audio.processingState == audio.ProcessingState.completed) return true;
+    if (book == null || chapter == null || chapters.isEmpty) return;
+    if (_audio.processingState == audio.ProcessingState.completed) {
+      _outputRebindRetry = false;
+      return;
+    }
     if (!resumePlaying &&
         _audio.processingState == audio.ProcessingState.idle) {
-      // 尚未绑定输出端点，下次起播时会自动选择新的默认设备。
-      return true;
+      _outputRebindRetry = false;
+      return;
     }
-    _outputRouteChanging = true;
     final chapterList = List<Chapter>.of(chapters);
-    final resume = currentTime;
-    try {
-      _playGeneration++;
-      _positionSub?.cancel();
-      _durationSub?.cancel();
-      _playingSub?.cancel();
-      _completeSub?.cancel();
-      _indexSub?.cancel();
-      _errorSub?.cancel();
-      await _audio.dispose();
-      if (_disposed) return true;
-      // 新实例在打开音源时重新选择 Windows 默认端点。
-      _createAudioPlayer();
-      // 强制重开音源，避免复用旧队列继续使用失效的输出端点。
-      _usingAudioQueue = false;
-      _usingSegmentSource = false;
-      await _playChapter(book, chapterList, chapter,
-          startAt: resume, autoPlay: resumePlaying);
-    } catch (error) {
-      // 输出设备切换是尽力而为：失败时保留手动播放/暂停入口。
-      debugPrint('rebind audio output failed: $error');
-    } finally {
-      _outputRouteChanging = false;
+    final position = currentTime;
+    _playGeneration++;
+    _stopProgressTimers();
+    await Future.wait([
+      if (_positionSub != null) _positionSub!.cancel(),
+      if (_durationSub != null) _durationSub!.cancel(),
+      if (_playingSub != null) _playingSub!.cancel(),
+      if (_completeSub != null) _completeSub!.cancel(),
+      if (_indexSub != null) _indexSub!.cancel(),
+      if (_errorSub != null) _errorSub!.cancel(),
+    ]);
+    await _audio.dispose();
+    if (_disposed) return;
+    _createAudioPlayer();
+    _usingAudioQueue = false;
+    _usingSegmentSource = false;
+    await _playChapter(book, chapterList, chapter,
+        startAt: position, autoPlay: false);
+    if (_disposed || error != null) return;
+    _outputRebindRetry = false;
+
+    // A user action may arrive during disposal or while the source is opening.
+    bool stillAllowed() =>
+        !_disposed &&
+        _outputIntentRevision == intentRevision &&
+        currentChapter?.id == chapter.id;
+    if (!resumePlaying || !stillAllowed()) return;
+    final actual = await DesktopWindow.instance.audioOutputInfo();
+    if (actual?.id != endpointId ||
+        (_resumeWhenOutputReturns && !_isPersonalOutput(actual))) {
+      _outputRebindRetry = true;
+      return;
     }
-    return true;
+    if (await _playWithSession(stillAllowed: stillAllowed) && stillAllowed()) {
+      _resumeWhenOutputReturns = false;
+    }
   }
 }

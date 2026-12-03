@@ -56,8 +56,12 @@ class DesktopWindow extends ChangeNotifier {
       final value = (app.settings['desktop_close_behavior'] ??
               asMap(app.settings['settings_json'])['desktop_close_behavior'])
           ?.toString();
-      final next =
-          ['exit', 'minimize', 'tray'].contains(value) ? value! : 'exit';
+      final next = (value == 'tray' &&
+                  defaultTargetPlatform == TargetPlatform.windows) ||
+              value == 'exit' ||
+              value == 'minimize'
+          ? value!
+          : 'exit';
       if (_initialized && next == closeBehavior) return;
       _initialized = true;
       closeBehavior = next;

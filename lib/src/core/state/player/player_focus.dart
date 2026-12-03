@@ -276,6 +276,11 @@ extension _PlayerAudioFocus on PlayerState {
     if (_disposed || stillAllowed?.call() == false) return false;
     if (!await _activateAudioSessionForPlayback()) return false;
     if (_disposed || stillAllowed?.call() == false) return false;
+    if (_resumeWhenOutputReturns &&
+        !_isPersonalOutput(await DesktopWindow.instance.audioOutputInfo())) {
+      return false;
+    }
+    if (_disposed || stillAllowed?.call() == false) return false;
     final playGeneration = _playGeneration;
     final playback = _audio.play();
     if (waitForCompletion) {

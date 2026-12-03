@@ -445,6 +445,51 @@ void main() {
   void interrupt(bool begin) => interruptions
       .add(AudioInterruptionEvent(begin, AudioInterruptionType.pause));
 
+  for (final manualPause in [false, true]) {
+    test(
+        'Windows output returns after disconnection (manual pause: $manualPause)',
+        () async {
+      const channel = MethodChannel('ting_reader/window');
+      Map<String, Object>? endpoint = {
+        'id': 'headphones',
+        'name': 'Headphones',
+        'formFactor': 3,
+      };
+      var observations = 0;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+          (call) async {
+        if (call.method == 'defaultAudioOutput') {
+          observations++;
+          return endpoint;
+        }
+        return null;
+      });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      });
+      player.dispose();
+      await Future<void>.delayed(Duration.zero);
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      player =
+          PlayerState(app, downloads, interruptionEvents: interruptions.stream);
+      await startFocusPlayback();
+      await waitForPlayback(() => observations > 0);
+      endpoint = null;
+      await waitForPlayback(() => native.pauseCount > 0 && !player.isPlaying);
+      if (manualPause) await player.pause();
+      endpoint = {'id': 'headphones', 'name': 'Headphones', 'formFactor': 3};
+      await waitForPlayback(() => native.sources.length >= 2);
+      if (manualPause) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(native.playCount, 1);
+        expect(player.isPlaying, isFalse);
+      } else {
+        await waitForPlayback(() => native.playCount == 2 && player.isPlaying);
+      }
+    });
+  }
+
   test('repeated notification interruptions resume every time', () async {
     await startFocusPlayback();
     for (var cycle = 1; cycle <= 8; cycle++) {
