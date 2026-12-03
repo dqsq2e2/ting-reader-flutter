@@ -121,6 +121,9 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(MyPage), findsOneWidget);
     expect(find.widgetWithText(TextField, 'admin'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(app.api.accountUpdate, isNull);
     await tester.enterText(
         find.byWidgetPredicate(
             (widget) => widget is TextField && widget.obscureText),
@@ -132,14 +135,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('dismissal does not repeat on settings or playback updates',
+  testWidgets('default credentials reminder cannot be dismissed',
       (tester) async {
     final app = await _pumpShell(tester);
-    await tester.tap(find.text('Later'));
+    expect(find.text('Later'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     app.notifyListeners();
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

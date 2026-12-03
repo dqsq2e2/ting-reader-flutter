@@ -131,6 +131,7 @@ class _AppShellState extends State<AppShell> {
   ClientExtensionRegistrySnapshot get _pluginRegistry =>
       AppScope.appOf(context).clientExtensions.snapshot;
   String? _defaultCredentialsReminderIdentity;
+  String? _defaultCredentialsConfirmedIdentity;
 
   @override
   void initState() {
@@ -180,26 +181,27 @@ class _AppShellState extends State<AppShell> {
       }
       final changeCredentials = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          icon: const Icon(Icons.security_rounded),
-          title: Text(dialogContext.l10n.authDefaultCredentialsTitle),
-          content: Text(dialogContext.l10n.authDefaultCredentialsMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(dialogContext.l10n.authDefaultCredentialsLater),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(dialogContext.l10n.authDefaultCredentialsChange),
-            ),
-          ],
+        barrierDismissible: false,
+        builder: (dialogContext) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            icon: const Icon(Icons.security_rounded),
+            title: Text(dialogContext.l10n.authDefaultCredentialsTitle),
+            content: Text(dialogContext.l10n.authDefaultCredentialsMessage),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(dialogContext.l10n.authDefaultCredentialsChange),
+              ),
+            ],
+          ),
         ),
       );
       if (!mounted || changeCredentials != true) return;
       final active = AppScope.appOf(context);
       if ('${active.serverUrl}:${active.user?.id}' != identity) return;
       AppScope.playerOf(context, listen: false).setExpanded(false);
+      _defaultCredentialsConfirmedIdentity = identity;
       _go(AppDestination.mine);
     });
   }
@@ -312,6 +314,22 @@ class _AppShellState extends State<AppShell> {
             message: connectionErrorValue,
             onRetry: appState.validateConnection,
             onLogout: appState.logout,
+          );
+        }
+
+        if (!appState.offlineMode &&
+            appState.user?.isAdmin == true &&
+            appState.user?.usesDefaultAdminCredentials == true) {
+          final identity = '${appState.serverUrl}:${appState.user?.id}';
+          return PopScope(
+            canPop: false,
+            child: Scaffold(
+              body: SafeArea(
+                child: _defaultCredentialsConfirmedIdentity == identity
+                    ? _page()
+                    : const SizedBox.expand(),
+              ),
+            ),
           );
         }
 

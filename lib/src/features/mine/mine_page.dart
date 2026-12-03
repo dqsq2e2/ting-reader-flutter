@@ -84,8 +84,13 @@ class _MyPageState extends State<MyPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
     final appState = AppScope.appOf(context);
+    if (!appState.offlineMode &&
+        appState.user?.usesDefaultAdminCredentials == true) {
+      setState(() => _loading = false);
+      return;
+    }
+    setState(() => _loading = true);
     try {
       final results = await Future.wait([
         appState.api.get('/api/history/summary'),
@@ -124,6 +129,16 @@ class _MyPageState extends State<MyPage> {
       return;
     }
 
+    if (!appState.offlineMode &&
+        currentUser?.usesDefaultAdminCredentials == true &&
+        (nextPassword.isEmpty || nextPassword == 'admin123')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(context.l10n.authDefaultCredentialsPasswordRequired)),
+      );
+      return;
+    }
+
     setState(() => _savingAccount = true);
     try {
       final payload = <String, String>{};
@@ -140,8 +155,14 @@ class _MyPageState extends State<MyPage> {
         }));
       }
 
+      if (!mounted) return;
       _passwordController.clear();
       _savedTimer?.cancel();
+      if (!appState.offlineMode &&
+          currentUser?.usesDefaultAdminCredentials == true &&
+          appState.user?.usesDefaultAdminCredentials == false) {
+        unawaited(_load());
+      }
       if (mounted) {
         setState(() => _accountSaved = true);
         _savedTimer = Timer(const Duration(milliseconds: 1800), () {
@@ -167,6 +188,8 @@ class _MyPageState extends State<MyPage> {
     final l10n = context.l10n;
     final downloadCount = AppScope.downloadOf(context).downloads.length;
     final user = appState.user;
+    final requiresCredentials =
+        !appState.offlineMode && user?.usesDefaultAdminCredentials == true;
     final username = user?.username ?? _usernameController.text;
     final listenedMinutes = (_recentPositionSeconds / 60).round();
     final listenedDuration =
@@ -193,119 +216,123 @@ class _MyPageState extends State<MyPage> {
                   accountSaved: _accountSaved,
                   saving: _savingAccount,
                   onSave: _saveAccount,
+                  requiresCredentials: requiresCredentials,
                 ),
-                const SizedBox(height: 28),
-                _MySectionTitle(l10n.mineMyContent),
-                const SizedBox(height: 12),
-                _EntrySection(
-                  children: [
-                    _EntryRow(
-                      icon: Icons.history_rounded,
-                      title: l10n.mineHistoryTitle,
-                      description: _recentChapterCount == 0
-                          ? l10n.mineHistoryEmptyDescription
-                          : context.localeText(
-                              '最近听过 $recentBookCount 本 / $_recentChapterCount 章，约 ${listenedDuration.value} ${listenedDuration.unit}',
-                              'Recently listened to $recentBookCount books / $_recentChapterCount chapters, about ${listenedDuration.value} ${listenedDuration.unit}',
-                            ),
-                      color: AppColors.primary600,
-                      backgroundColor: AppColors.primary50,
-                      onTap: widget.openHistory,
-                    ),
-                    _EntryRow(
-                      icon: Icons.bookmarks_outlined,
-                      title: context.localeText('我的书签', 'My Bookmarks'),
-                      description: context.localeText('按书籍查看保存的位置和备注',
-                          'Saved positions and notes, grouped by book'),
-                      color: Colors.amber.shade700,
-                      backgroundColor: Colors.amber.shade50,
-                      onTap: widget.openBookmarks,
-                    ),
-                    _EntryRow(
-                      icon: Icons.favorite_border_rounded,
-                      title: l10n.mineFavoritesTitle,
-                      description:
-                          l10n.mineFavoritesDescription(_favorites.length),
-                      color: Colors.red.shade500,
-                      backgroundColor: Colors.red.shade50,
-                      onTap: widget.openFavorites,
-                    ),
-                    _EntryRow(
-                      icon: Icons.download_done_rounded,
-                      title: l10n.mineDownloadsTitle,
-                      description: l10n.mineDownloadsDescription(downloadCount),
-                      color: Colors.orange.shade600,
-                      backgroundColor: const Color(0xfffffbeb),
-                      onTap: widget.openDownloads,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 26),
-                _MySectionTitle(l10n.mineSettingsManagement),
-                const SizedBox(height: 12),
-                _EntrySection(
-                  children: [
-                    _EntryRow(
-                      icon: Icons.settings_outlined,
-                      title: l10n.settingsTitle,
-                      description: l10n.minePersonalizationDescription,
-                      color: Colors.blue.shade600,
-                      backgroundColor: Colors.blue.shade50,
-                      onTap: widget.openPersonalization,
-                    ),
-                    if (appState.activeProfile?.isFnosGateway == true)
+                if (!requiresCredentials) ...[
+                  const SizedBox(height: 28),
+                  _MySectionTitle(l10n.mineMyContent),
+                  const SizedBox(height: 12),
+                  _EntrySection(
+                    children: [
                       _EntryRow(
-                        leading: const FnosLogo(width: 28, height: 23),
-                        title: context.localeText('FN Connect', 'FN Connect'),
-                        description: context.localeText(
-                          '连接偏好与候选链路管理',
-                          'Connection preferences and link management',
+                        icon: Icons.history_rounded,
+                        title: l10n.mineHistoryTitle,
+                        description: _recentChapterCount == 0
+                            ? l10n.mineHistoryEmptyDescription
+                            : context.localeText(
+                                '最近听过 $recentBookCount 本 / $_recentChapterCount 章，约 ${listenedDuration.value} ${listenedDuration.unit}',
+                                'Recently listened to $recentBookCount books / $_recentChapterCount chapters, about ${listenedDuration.value} ${listenedDuration.unit}',
+                              ),
+                        color: AppColors.primary600,
+                        backgroundColor: AppColors.primary50,
+                        onTap: widget.openHistory,
+                      ),
+                      _EntryRow(
+                        icon: Icons.bookmarks_outlined,
+                        title: context.localeText('我的书签', 'My Bookmarks'),
+                        description: context.localeText('按书籍查看保存的位置和备注',
+                            'Saved positions and notes, grouped by book'),
+                        color: Colors.amber.shade700,
+                        backgroundColor: Colors.amber.shade50,
+                        onTap: widget.openBookmarks,
+                      ),
+                      _EntryRow(
+                        icon: Icons.favorite_border_rounded,
+                        title: l10n.mineFavoritesTitle,
+                        description:
+                            l10n.mineFavoritesDescription(_favorites.length),
+                        color: Colors.red.shade500,
+                        backgroundColor: Colors.red.shade50,
+                        onTap: widget.openFavorites,
+                      ),
+                      _EntryRow(
+                        icon: Icons.download_done_rounded,
+                        title: l10n.mineDownloadsTitle,
+                        description:
+                            l10n.mineDownloadsDescription(downloadCount),
+                        color: Colors.orange.shade600,
+                        backgroundColor: const Color(0xfffffbeb),
+                        onTap: widget.openDownloads,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 26),
+                  _MySectionTitle(l10n.mineSettingsManagement),
+                  const SizedBox(height: 12),
+                  _EntrySection(
+                    children: [
+                      _EntryRow(
+                        icon: Icons.settings_outlined,
+                        title: l10n.settingsTitle,
+                        description: l10n.minePersonalizationDescription,
+                        color: Colors.blue.shade600,
+                        backgroundColor: Colors.blue.shade50,
+                        onTap: widget.openPersonalization,
+                      ),
+                      if (appState.activeProfile?.isFnosGateway == true)
+                        _EntryRow(
+                          leading: const FnosLogo(width: 28, height: 23),
+                          title: context.localeText('FN Connect', 'FN Connect'),
+                          description: context.localeText(
+                            '连接偏好与候选链路管理',
+                            'Connection preferences and link management',
+                          ),
+                          color: Colors.teal.shade600,
+                          backgroundColor: Colors.teal.shade50,
+                          onTap: widget.openFnConnect,
                         ),
-                        color: Colors.teal.shade600,
-                        backgroundColor: Colors.teal.shade50,
-                        onTap: widget.openFnConnect,
+                      if (appState.isAdmin)
+                        _EntryRow(
+                          icon: Icons.notifications_none_rounded,
+                          title: l10n.mineNotificationTitle,
+                          description: l10n.mineNotificationDescription,
+                          color: Colors.green.shade600,
+                          backgroundColor: Colors.green.shade50,
+                          onTap: widget.openNotifications,
+                        ),
+                      if (appState.isAdmin)
+                        _EntryRow(
+                          icon: Icons.bar_chart_rounded,
+                          title: l10n.mineStatisticsTitle,
+                          description: l10n.mineStatisticsDescription,
+                          color: Colors.purple.shade600,
+                          backgroundColor: Colors.purple.shade50,
+                          onTap: widget.openStatistics,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  TextButton.icon(
+                    onPressed: () => widget.openAbout(_version),
+                    icon: const Icon(Icons.info_outline_rounded, size: 16),
+                    label: Text(l10n.mineAboutTitle),
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.mutedText,
+                      textStyle: const TextStyle(
+                        fontSize: 14,
                       ),
-                    if (appState.isAdmin)
-                      _EntryRow(
-                        icon: Icons.notifications_none_rounded,
-                        title: l10n.mineNotificationTitle,
-                        description: l10n.mineNotificationDescription,
-                        color: Colors.green.shade600,
-                        backgroundColor: Colors.green.shade50,
-                        onTap: widget.openNotifications,
-                      ),
-                    if (appState.isAdmin)
-                      _EntryRow(
-                        icon: Icons.bar_chart_rounded,
-                        title: l10n.mineStatisticsTitle,
-                        description: l10n.mineStatisticsDescription,
-                        color: Colors.purple.shade600,
-                        backgroundColor: Colors.purple.shade50,
-                        onTap: widget.openStatistics,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                TextButton.icon(
-                  onPressed: () => widget.openAbout(_version),
-                  icon: const Icon(Icons.info_outline_rounded, size: 16),
-                  label: Text(l10n.mineAboutTitle),
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.mutedText,
-                    textStyle: const TextStyle(
-                      fontSize: 14,
                     ),
                   ),
-                ),
-                Text(
-                  l10n.mineCopyright,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: context.mutedText.withValues(alpha: 0.62),
-                    fontSize: 12,
+                  Text(
+                    l10n.mineCopyright,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: context.mutedText.withValues(alpha: 0.62),
+                      fontSize: 12,
+                    ),
                   ),
-                ),
-                const SafeBottomSpacer(),
+                  const SafeBottomSpacer(),
+                ],
               ],
             ),
           ),
@@ -332,8 +359,10 @@ class _AccountProfileCard extends StatelessWidget {
     required this.accountSaved,
     required this.saving,
     required this.onSave,
+    required this.requiresCredentials,
   });
 
+  final bool requiresCredentials;
   final String username;
   final TextEditingController usernameController;
   final TextEditingController passwordController;
@@ -417,7 +446,9 @@ class _AccountProfileCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          l10n.mineIntro,
+                          requiresCredentials
+                              ? l10n.authDefaultCredentialsTitle
+                              : l10n.mineIntro,
                           maxLines: compact ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -446,7 +477,9 @@ class _AccountProfileCard extends StatelessWidget {
                       label: l10n.mineChangePassword,
                       controller: passwordController,
                       icon: Icons.key_rounded,
-                      hintText: l10n.minePasswordUnchangedHint,
+                      hintText: requiresCredentials
+                          ? l10n.authDefaultCredentialsPasswordRequired
+                          : l10n.minePasswordUnchangedHint,
                       obscureText: true,
                     ),
                     const SizedBox(height: 14),
@@ -477,7 +510,9 @@ class _AccountProfileCard extends StatelessWidget {
                         label: l10n.mineChangePassword,
                         controller: passwordController,
                         icon: Icons.key_rounded,
-                        hintText: l10n.minePasswordUnchangedHint,
+                        hintText: requiresCredentials
+                            ? l10n.authDefaultCredentialsPasswordRequired
+                            : l10n.minePasswordUnchangedHint,
                         obscureText: true,
                       ),
                     ),
@@ -489,37 +524,39 @@ class _AccountProfileCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              SizedBox(height: compact ? 24 : 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: _SummaryCard(
-                      label: l10n.mineRecent,
-                      value: recentCount,
-                      unit: l10n.mineBookUnit,
-                      compact: compact,
+              if (!requiresCredentials) ...[
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SummaryCard(
+                        label: l10n.mineRecent,
+                        value: recentCount,
+                        unit: l10n.mineBookUnit,
+                        compact: compact,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _SummaryCard(
-                      label: l10n.mineFavorites,
-                      value: favoriteCount,
-                      unit: l10n.mineBookUnit,
-                      compact: compact,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _SummaryCard(
+                        label: l10n.mineFavorites,
+                        value: favoriteCount,
+                        unit: l10n.mineBookUnit,
+                        compact: compact,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _SummaryCard(
-                      label: l10n.minePlaylists,
-                      value: playlistCount,
-                      unit: l10n.minePlaylistUnit,
-                      compact: compact,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _SummaryCard(
+                        label: l10n.minePlaylists,
+                        value: playlistCount,
+                        unit: l10n.minePlaylistUnit,
+                        compact: compact,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         );

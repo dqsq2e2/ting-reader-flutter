@@ -20,7 +20,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'You are still using the default administrator username and password. Go to Mine to change your credentials and protect your data.';
 
   @override
-  String get authDefaultCredentialsLater => 'Later';
+  String get authDefaultCredentialsPasswordRequired =>
+      'Enter a new password different from the default';
 
   @override
   String get authDefaultCredentialsChange => 'Change credentials';

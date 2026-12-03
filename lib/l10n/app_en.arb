@@ -3,7 +3,7 @@
   "appName": "Ting Reader",
   "authDefaultCredentialsTitle": "Change the default administrator credentials",
   "authDefaultCredentialsMessage": "You are still using the default administrator username and password. Go to Mine to change your credentials and protect your data.",
-  "authDefaultCredentialsLater": "Later",
+  "authDefaultCredentialsPasswordRequired": "Enter a new password different from the default",
   "authDefaultCredentialsChange": "Change credentials",
   "commonCancel": "Cancel",
   "commonClose": "Close",
