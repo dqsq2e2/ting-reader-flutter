@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../models/models.dart';
 import '../state/app_state.dart';
 
 // 桌面小窗通道与窗口控制基于 fork。官方版补充状态同步和最大化恢复。
@@ -33,6 +34,7 @@ class DesktopWindow extends ChangeNotifier {
     _app = app;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'closeRequested') await onCloseRequested?.call();
+      if (call.method == 'exitRequested') await requestExit();
       if (call.method == 'maximizedChanged') {
         if (call.arguments == true && isMini) await setMini(false);
         final value = call.arguments == true;
@@ -50,8 +52,12 @@ class DesktopWindow extends ChangeNotifier {
       }
     });
     void sync() {
-      final value = app.settings['desktop_close_behavior']?.toString();
-      final next = ['exit', 'minimize'].contains(value) ? value! : 'exit';
+      // 服务端把客户端自定义键放在 settings_json 里，顶层只保留白名单字段。
+      final value = (app.settings['desktop_close_behavior'] ??
+              asMap(app.settings['settings_json'])['desktop_close_behavior'])
+          ?.toString();
+      final next =
+          ['exit', 'minimize', 'tray'].contains(value) ? value! : 'exit';
       if (_initialized && next == closeBehavior) return;
       _initialized = true;
       closeBehavior = next;
@@ -84,6 +90,32 @@ class DesktopWindow extends ChangeNotifier {
   Future<void> exit() => _channel.invokeMethod<void>('exit');
   Future<void> close() => _channel.invokeMethod<void>('close');
   Future<void> startDragging() => _channel.invokeMethod<void>('startDragging');
+
+  Future<
+      ({
+        String id,
+        String name,
+        int formFactor,
+        String enumerator,
+      })?> audioOutputInfo() async {
+    if (!supported || defaultTargetPlatform != TargetPlatform.windows) {
+      return null;
+    }
+    try {
+      final map =
+          await _channel.invokeMapMethod<String, dynamic>('defaultAudioOutput');
+      final id = map?['id']?.toString() ?? '';
+      if (id.isEmpty) return null;
+      return (
+        id: id,
+        name: map?['name']?.toString() ?? '',
+        formFactor: (map?['formFactor'] as num?)?.toInt() ?? 0,
+        enumerator: map?['enumerator']?.toString() ?? '',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<void> toggleMaximize() async {
     final wasMini = isMini;
