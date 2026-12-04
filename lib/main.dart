@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,8 +24,12 @@ import 'src/shared/common/common_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // OHOS PlatformPlugin can miss the platform window this early and never
+  // reply, so don't block startup on the system UI mode round-trip.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge)
+      .timeout(const Duration(seconds: 2), onTimeout: () {});
   _initializeNativeAudioBackend();
+  _initializeFilePicker();
   await _initializeBackgroundAudio();
   await _requestNotificationPermission();
 
@@ -63,6 +68,12 @@ void _initializeNativeAudioBackend() {
       windows: defaultTargetPlatform == TargetPlatform.windows,
     );
   }
+}
+
+void _initializeFilePicker() {
+  // file_picker has no dartPluginClass for ohos, so the method-channel
+  // implementation is wired up manually; the ohos/ plugin provides the native side.
+  if (defaultTargetPlatform.name == 'ohos') FilePickerIO.registerWith();
 }
 
 Future<void> _requestNotificationPermission() async {

@@ -121,6 +121,8 @@ class ClientUpdateService {
         return '$tingReaderWebsiteUrl/api/client/ios';
       case TargetPlatform.fuchsia:
         return null;
+      default:
+        return null;
     }
   }
 

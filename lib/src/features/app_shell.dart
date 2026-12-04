@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -207,6 +208,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   List<ClientExtensionDescriptor> get _sidebarPluginPages {
+    if (defaultTargetPlatform.name == 'ohos') return const [];
     final appState = AppScope.appOf(context);
     final extensions =
         _pluginRegistry.bySlot[ClientExtensionSlot.appSidebarPage] ?? const [];
@@ -407,7 +409,13 @@ class _AppShellState extends State<AppShell> {
                           bottom: desktop
                               ? 20
                               : 64 + bottomInset + (collapsedMini ? 20 : 0),
-                          child: const MiniPlayer(),
+                          // The mini player floats above the Scaffold, so it has
+                          // no Material ancestor of its own; Slider/IconButton
+                          // need one (debug asserts otherwise).
+                          child: const Material(
+                            type: MaterialType.transparency,
+                            child: MiniPlayer(),
+                          ),
                         ),
                       if (!player.isExpanded && !_mobileAdminDrawerOpen)
                         Positioned.fill(
@@ -610,7 +618,9 @@ class _AppShellState extends State<AppShell> {
         );
       case AppDestination.pluginPage:
         final extension = _activePluginPage;
-        if (extension == null) {
+        // Plugin extension pages are WebView-based and out of scope for the
+        // first HarmonyOS release.
+        if (extension == null || defaultTargetPlatform.name == 'ohos') {
           return EmptyState(
             icon: Icons.extension_off_rounded,
             title: context.l10n.pluginPageUnavailable,

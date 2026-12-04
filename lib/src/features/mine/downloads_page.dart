@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_error.dart';
@@ -196,21 +197,24 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked =
-                            await FilePicker.platform.getDirectoryPath(
-                          dialogTitle:
-                              context.l10n.downloadsChooseCacheLocation,
-                          initialDirectory:
-                              cacheDirectory ?? downloads.cacheDirectoryPath,
-                        );
-                        if (picked == null || !dialogContext.mounted) return;
-                        setState(() => cacheDirectory = picked);
-                      },
-                      icon: const Icon(Icons.folder_open_rounded, size: 18),
-                      label: Text(context.l10n.downloadsChooseFolder),
-                    ),
+                    // The ohos file_picker plugin has no directory picker, and
+                    // the app sandbox location is the only sensible choice there.
+                    if (defaultTargetPlatform.name != 'ohos')
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked =
+                              await FilePicker.platform.getDirectoryPath(
+                            dialogTitle:
+                                context.l10n.downloadsChooseCacheLocation,
+                            initialDirectory:
+                                cacheDirectory ?? downloads.cacheDirectoryPath,
+                          );
+                          if (picked == null || !dialogContext.mounted) return;
+                          setState(() => cacheDirectory = picked);
+                        },
+                        icon: const Icon(Icons.folder_open_rounded, size: 18),
+                        label: Text(context.l10n.downloadsChooseFolder),
+                      ),
                     TextButton.icon(
                       onPressed: cacheDirectory == null
                           ? null

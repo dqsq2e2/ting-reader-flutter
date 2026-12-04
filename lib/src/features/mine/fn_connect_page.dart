@@ -164,7 +164,8 @@ class _FnConnectPageState extends State<FnConnectPage> {
                     physics: const NeverScrollableScrollPhysics(),
                     buildDefaultDragHandles: false,
                     itemCount: appState.fnConnectOrder.length,
-                    onReorderItem: (oldIndex, newIndex) {
+                    onReorder: (oldIndex, newIndex) {
+                      if (newIndex > oldIndex) newIndex -= 1;
                       final order = List<FnConnectCandidateGroup>.from(
                         appState.fnConnectOrder,
                       );

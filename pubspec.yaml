@@ -41,7 +41,7 @@ dependencies:
   audio_session: ^0.1.25
   path_provider: ^2.1.5
   shared_preferences: ^2.5.3
-  sqflite: ^2.4.3
+  sqflite: ">=2.4.2 <2.5.0"
   just_audio_media_kit: ^2.0.6
   media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_audio: ^1.0.9
@@ -68,6 +68,20 @@ dependencies:
   flutter_svg: ^2.3.0
   html: ^0.15.5
 
+  # HarmonyOS (OHOS) federated implementations, used only on the ohos platform.
+  path_provider_ohos: ^2.2.1
+  shared_preferences_ohos: ^2.2.0
+  url_launcher_ohos: ^6.3.0
+  open_filex_ohos: ^4.7.0
+  # Only the ohos/ native plugin is used; the file_picker Dart API stays upstream.
+  file_picker_ohos:
+    path: third_party/file_picker_ohos
+  # Vendored fork: tolerates receiving play() while the resume seek or an
+  # already-started play() is still in flight (AVPlayer rejects it with
+  # 5400102 on OHOS, which surfaced as playback stopping on Dart's side).
+  just_audio_ohos:
+    path: third_party/just_audio_ohos
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -85,6 +99,21 @@ dev_dependencies:
 # =2.11.1。运行时被解析到更高版本时 RustLib.init() 会抛 StateError，SMTC 静默失效。
 dependency_overrides:
   flutter_rust_bridge: 2.11.1
+  # OHOS-capable forks of audio/sqflite; upstream sources are identical on
+  # other platforms, only the ohos platform implementation is added there.
+  just_audio:
+    git:
+      url: https://gitcode.com/CPF-Flutter/fluttertpc_just_audio.git
+      ref: br_just_audio-v0.9.41_ohos
+      path: just_audio
+  sqflite:
+    git:
+      url: https://gitcode.com/CPF-Flutter/flutter_sqflite.git
+      ref: br_v2.4.2_ohos
+      path: sqflite
+  audio_session:
+    path: third_party/audio_session
+  path_provider: ">=2.1.4 <3.0.0"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

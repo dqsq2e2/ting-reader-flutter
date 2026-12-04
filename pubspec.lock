@@ -59,11 +59,10 @@ packages:
   audio_session:
     dependency: "direct main"
     description:
-      name: audio_session
-      sha256: "2b7fff16a552486d078bfc09a8cde19f426dc6d6329262b684182597bec5b1ac"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.25"
+      path: "third_party/audio_session"
+      relative: true
+    source: path
+    version: "0.1.21"
   boolean_selector:
     dependency: transitive
     description:
@@ -224,6 +223,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "10.3.10"
+  file_picker_ohos:
+    dependency: "direct main"
+    description:
+      path: "third_party/file_picker_ohos"
+      relative: true
+    source: path
+    version: "10.3.8"
   fixnum:
     dependency: transitive
     description:
@@ -241,10 +247,10 @@ packages:
     dependency: transitive
     description:
       name: flutter_cache_manager
-      sha256: a42024cf8bbb7e1f4d2875301660f62543601a4c3b20119ea9a683e4d191d0f4
+      sha256: "400b6592f16a4409a7f2bb929a9a7e38c72cceb8ffb99ee57bbf2cb2cecf8386"
       url: "https://pub.dev"
     source: hosted
-    version: "3.5.0"
+    version: "3.4.1"
   flutter_lints:
     dependency: "direct dev"
     description:
@@ -431,11 +437,12 @@ packages:
   just_audio:
     dependency: "direct main"
     description:
-      name: just_audio
-      sha256: f978d5b4ccea08f267dae0232ec5405c1b05d3f3cd63f82097ea46c015d5c09e
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.9.46"
+      path: just_audio
+      ref: "br_just_audio-v0.9.41_ohos"
+      resolved-ref: a873331a9ac59588ea4b3741566873051439ae91
+      url: "https://gitcode.com/CPF-Flutter/fluttertpc_just_audio.git"
+    source: git
+    version: "0.9.41"
   just_audio_background:
     dependency: "direct main"
     description:
@@ -451,6 +458,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  just_audio_ohos:
+    dependency: "direct main"
+    description:
+      path: "third_party/just_audio_ohos"
+      relative: true
+    source: path
+    version: "1.0.0"
   just_audio_platform_interface:
     dependency: transitive
     description:
@@ -619,6 +633,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.7.0"
+  open_filex_ohos:
+    dependency: "direct main"
+    description:
+      name: open_filex_ohos
+      sha256: aefe74a34ec21e08e609c4cb7c3e4f5110512ea1c5bedf72bfddc44f9fb103e1
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.7.0"
   package_config:
     dependency: transitive
     description:
@@ -691,6 +713,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.2"
+  path_provider_ohos:
+    dependency: "direct main"
+    description:
+      name: path_provider_ohos
+      sha256: "6b479a99543743a9e0882f69521345b1ec78ceacb50ba155dffd43d01b1f84d0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.1"
   path_provider_platform_interface:
     dependency: transitive
     description:
@@ -767,10 +797,10 @@ packages:
     dependency: transitive
     description:
       name: rxdart
-      sha256: "5c3004a4a8dbb94bd4bf5412a4def4acdaa12e12f269737a5751369e12d1a962"
+      sha256: "0c7c0cedd93788d996e33041ffecda924cc54389199cde4e6a34b440f50044cb"
       url: "https://pub.dev"
     source: hosted
-    version: "0.28.0"
+    version: "0.27.7"
   safe_local_storage:
     dependency: transitive
     description:
@@ -811,6 +841,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.1"
+  shared_preferences_ohos:
+    dependency: "direct main"
+    description:
+      name: shared_preferences_ohos
+      sha256: "4f143582552822b4198491a5ddfa066e3e2658d646a8e55302267e77379f00d0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.2.0"
   shared_preferences_platform_interface:
     dependency: transitive
     description:
@@ -859,11 +897,12 @@ packages:
   sqflite:
     dependency: "direct main"
     description:
-      name: sqflite
-      sha256: ed2ff27268e051bde8f0848d6ab86e0f6c01566484d3d358a46ff5e842b36216
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.4.6"
+      path: sqflite
+      ref: "br_v2.4.2_ohos"
+      resolved-ref: "03ff5375134ec462f40e68e1cbe66280f59c0f03"
+      url: "https://gitcode.com/CPF-Flutter/flutter_sqflite.git"
+    source: git
+    version: "2.4.2"
   sqflite_android:
     dependency: transitive
     description:
@@ -888,6 +927,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.6"
+  sqflite_ohos:
+    dependency: transitive
+    description:
+      path: sqflite_ohos
+      ref: "03ff5375134ec462f40e68e1cbe66280f59c0f03"
+      resolved-ref: "03ff5375134ec462f40e68e1cbe66280f59c0f03"
+      url: "https://gitcode.com/CPF-Flutter/flutter_sqflite.git"
+    source: git
+    version: "2.4.2"
   sqflite_platform_interface:
     dependency: transitive
     description:
@@ -1016,6 +1064,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.6"
+  url_launcher_ohos:
+    dependency: "direct main"
+    description:
+      name: url_launcher_ohos
+      sha256: a6ab56765be876fbcfac6f2a8de4f5bc5dc62b0c66e0fa37e33db263cb5d4ba7
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.3.0"
   url_launcher_platform_interface:
     dependency: transitive
     description:
@@ -1036,10 +1092,10 @@ packages:
     dependency: transitive
     description:
       name: url_launcher_windows
-      sha256: "6c5ad3f22cd4c38e089b81963b3cd7bb83b111b2df5dce008bb066162f42e429"
+      sha256: "6c8c27735f7fe778dce3d6e534d3b480ca58ad82432514c9d8c43bf94290e665"
       url: "https://pub.dev"
     source: hosted
-    version: "3.1.6"
+    version: "3.1.7"
   uuid:
     dependency: transitive
     description:

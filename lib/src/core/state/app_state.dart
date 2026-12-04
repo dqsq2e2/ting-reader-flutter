@@ -10,6 +10,7 @@ import '../api/api_error.dart';
 import '../auth/fn_access_code.dart';
 import '../auth/credential_store.dart';
 import '../auth/fn_connect_client.dart';
+import '../auth/secret_storage.dart';
 import '../auth/fnos_gateway_auth.dart';
 import '../api/plugin_capabilities_api.dart';
 import '../document_reader/document_reader.dart';
@@ -46,12 +47,7 @@ class AppState extends ChangeNotifier {
   AppState({FnConnectClient? fnConnect, FlutterSecureStorage? secureStorage})
       : _ownsFnConnect = fnConnect == null,
         fnConnect = fnConnect ?? FnConnectClient(),
-        _secureStorage = secureStorage ??
-            const FlutterSecureStorage(
-              // macOS 临时签名版的钥匙串设置。
-              // 来源 sliencio/ting-reader-flutter@ff73215
-              mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-            ) {
+        _secureStorage = secureStorage ?? defaultSecretStorage() {
     app_time_zone.initializeApplicationTimeZones();
     api.isGatewaySession = () =>
         serverMode == ServerProfileMode.fnosGateway && fnId.trim().isNotEmpty;

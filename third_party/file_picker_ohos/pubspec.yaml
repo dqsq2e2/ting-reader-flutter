@@ -1,0 +1,19 @@
+name: file_picker_ohos
+description: >-
+  HarmonyOS native side of file_picker, vendored from
+  CPF-Flutter/fluttertpc_file_picker br_v10.3.8_ohos. Only the ohos platform is
+  declared so no other platform registrants pick it up; the app-facing Dart API
+  remains the upstream file_picker package.
+version: 10.3.8
+publish_to: 'none'
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+flutter:
+  plugin:
+    platforms:
+      ohos:
+        package: com.file_picker
+        pluginClass: FilePickerPlugin
