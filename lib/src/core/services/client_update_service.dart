@@ -108,19 +108,19 @@ class ClientUpdateService {
 
   String? get _clientEndpoint {
     if (kIsWeb) return null;
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
+    // Switch on the name so the OHOS fork's extra TargetPlatform.ohos value
+    // compiles without a default clause that upstream would flag as unreachable.
+    switch (defaultTargetPlatform.name.toLowerCase()) {
+      case 'android':
         return '$tingReaderWebsiteUrl/api/client/android';
-      case TargetPlatform.windows:
+      case 'windows':
         return '$tingReaderWebsiteUrl/api/client/desktop/winSetup';
-      case TargetPlatform.macOS:
+      case 'macos':
         return '$tingReaderWebsiteUrl/api/client/desktop/macZip';
-      case TargetPlatform.linux:
+      case 'linux':
         return '$tingReaderWebsiteUrl/api/client/desktop/linuxTar';
-      case TargetPlatform.iOS:
+      case 'ios':
         return '$tingReaderWebsiteUrl/api/client/ios';
-      case TargetPlatform.fuchsia:
-        return null;
       default:
         return null;
     }
