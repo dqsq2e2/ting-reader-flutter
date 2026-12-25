@@ -230,21 +230,22 @@ extension _AppGateway on AppState {
     }
     bool? sameSubnet;
     try {
-      sameSubnet = await isServerOnCurrentIpv4Subnet(localServer);
+      sameSubnet = await (debugSameSubnetOverride?.call(localServer) ??
+          isServerOnCurrentIpv4Subnet(localServer));
     } catch (_) {
       sameSubnet = null;
     }
     if ((isCancelled?.call() ?? false) || (cancelToken?.isCancelled ?? false)) {
       throw const _StartupCancelled();
     }
-    if (sameSubnet == false) return null;
+    if (sameSubnet == false && !preferLocalServer) return null;
 
     try {
-      return await resolveBestServerUrl(
-        server: '',
-        localServer: localServer,
+      return await _connections._resolveReachableServerUrl(
+        _normalizeOptionalServerUrl(localServer),
         force: true,
-        quick: quick,
+        quick: quick || sameSubnet == false,
+        fastLanProbe: sameSubnet == false,
         cancelToken: cancelToken,
       );
     } on _StartupCancelled {

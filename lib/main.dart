@@ -89,7 +89,9 @@ Future<void> _initializeBackgroundAudio() async {
   await JustAudioBackground.init(
     androidNotificationChannelId: 'cn.tingreader.audio.playback',
     androidNotificationChannelName: 'Ting Reader Playback',
-    // Keep the media session resumable while paused in the background.
+    // Keep the media session and foreground notification alive while paused so
+    // OEM power managers (e.g. ColorOS) do not discard the MediaSession.
+    androidNotificationOngoing: true,
     androidStopForegroundOnPause: false,
     androidShowNotificationBadge: true,
     fastForwardInterval: const Duration(seconds: 15),

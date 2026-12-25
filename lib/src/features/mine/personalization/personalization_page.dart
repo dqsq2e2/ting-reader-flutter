@@ -365,6 +365,32 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
               },
             ),
             const SizedBox(height: 24),
+            _SettingsSection(
+              icon: Icons.router_rounded,
+              iconColor: Colors.teal,
+              title: context.localeText('网络连接', 'Network Connection'),
+              child: _ToggleSettingRow(
+                title: context.localeText(
+                  '内网可达时优先（支持跨网段 / VPN）',
+                  'Prefer LAN when reachable (cross-subnet / VPN)',
+                ),
+                subtitle: context.localeText(
+                  '同时配置内网与广域网地址时，即使不在同一子网也先短时探测内网，失败后自动回退广域网',
+                  'When both LAN and WAN addresses are configured, briefly probe LAN even across subnets before falling back to WAN',
+                ),
+                value: appState.preferLocalServer,
+                onChanged: (value) async {
+                  await appState.setPreferLocalServer(value);
+                  if (mounted) {
+                    setState(() => _saved = true);
+                    Future<void>.delayed(const Duration(seconds: 2), () {
+                      if (mounted) setState(() => _saved = false);
+                    });
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 24),
             _LanguageSection(
               language: _language,
               onLanguage: (value) {

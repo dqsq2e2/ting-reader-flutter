@@ -22,6 +22,10 @@ class _CastSheetState extends State<_CastSheet> {
   }
 
   Future<void> _discover() async {
+    setState(() {
+      busy = true;
+      failed = false;
+    });
     try {
       final response = await widget.app.api.get('/api/v1/dlna/devices');
       if (!mounted) return;
@@ -83,8 +87,19 @@ class _CastSheetState extends State<_CastSheet> {
         shrinkWrap: true,
         padding: const EdgeInsets.all(16),
         children: [
-          Text(context.localeText('投放到 DLNA 设备', 'Cast to DLNA'),
-              style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Text(context.localeText('投放到 DLNA 设备', 'Cast to DLNA'),
+                    style: Theme.of(context).textTheme.titleMedium),
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded),
+                tooltip: context.localeText('重新扫描', 'Rescan'),
+                onPressed: busy ? null : _discover,
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           if (busy) const LinearProgressIndicator() else Text(status),
           for (final device in devices)

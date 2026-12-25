@@ -6,12 +6,18 @@ class _AppConnectionResolver {
   _AppConnectionResolver({
     required SharedPreferences? Function() preferences,
     required this.textForLocale,
+    bool Function()? preferLocalServer,
+    Future<bool?> Function(String serverUrl)? sameSubnetChecker,
     required VoidCallback onChanged,
   })  : _preferences = preferences,
+        _preferLocalServer = preferLocalServer,
+        _sameSubnetChecker = sameSubnetChecker ?? isServerOnCurrentIpv4Subnet,
         _onChanged = onChanged;
 
   final SharedPreferences? Function() _preferences;
   final String Function(String, String) textForLocale;
+  final bool Function()? _preferLocalServer;
+  final Future<bool?> Function(String serverUrl) _sameSubnetChecker;
   final VoidCallback _onChanged;
   SharedPreferences? get _prefs => _preferences();
   Map<String, String> _redirectCache = {};
@@ -94,12 +100,12 @@ class _AppConnectionResolver {
       }
     }
 
-    final candidates = await _serverCandidates(
+    final plan = await _serverCandidatesPlan(
       server: server,
       localServer: localServer,
     );
     checkCancelled();
-    if (candidates.isEmpty) {
+    if (plan.candidates.isEmpty) {
       throw StateError(textForLocale(
         '请填写广域网地址或局域网地址',
         'Enter a WAN or LAN server address',
@@ -109,12 +115,13 @@ class _AppConnectionResolver {
     resolvingRedirect = true;
     _onChanged();
     try {
-      for (final candidate in candidates) {
+      for (final entry in plan.candidates) {
         checkCancelled();
         final resolution = await _resolveReachableServerUrl(
-          candidate,
+          entry.url,
           force: force,
-          quick: quick,
+          quick: quick || entry.fastProbe,
+          fastLanProbe: entry.fastProbe,
           cancelToken: cancelToken,
         );
         checkCancelled();
@@ -152,18 +159,51 @@ class _AppConnectionResolver {
     await _prefs?.setString('redirect_cache', jsonEncode(_redirectCache));
   }
 
-  Future<List<String>> _serverCandidates({
+  Future<({List<({String url, bool fastProbe})> candidates})>
+      _serverCandidatesPlan({
     required String server,
     required String localServer,
   }) async {
     final wideArea = _normalizeOptionalServerUrl(server);
     final localArea = _normalizeOptionalServerUrl(localServer);
-    if (localArea.isEmpty) return wideArea.isEmpty ? const [] : [wideArea];
-    if (wideArea.isEmpty) return [localArea];
-    if (wideArea == localArea) return [localArea];
+    if (localArea.isEmpty) {
+      return (
+        candidates: wideArea.isEmpty
+            ? const <({String url, bool fastProbe})>[]
+            : [(url: wideArea, fastProbe: false)]
+      );
+    }
+    if (wideArea.isEmpty) {
+      return (candidates: [(url: localArea, fastProbe: false)]);
+    }
+    if (wideArea == localArea) {
+      return (candidates: [(url: localArea, fastProbe: false)]);
+    }
 
-    final sameSubnet = await isServerOnCurrentIpv4Subnet(localArea);
-    return sameSubnet == false ? [wideArea, localArea] : [localArea, wideArea];
+    final sameSubnet = await _sameSubnetChecker(localArea);
+    if (sameSubnet == false) {
+      if (_preferLocalServer?.call() ?? false) {
+        // Cross-subnet VPN / routed LAN: probe LAN briefly first, then fall back to WAN.
+        return (
+          candidates: [
+            (url: localArea, fastProbe: true),
+            (url: wideArea, fastProbe: false),
+          ]
+        );
+      }
+      return (
+        candidates: [
+          (url: wideArea, fastProbe: false),
+          (url: localArea, fastProbe: false),
+        ]
+      );
+    }
+    return (
+      candidates: [
+        (url: localArea, fastProbe: false),
+        (url: wideArea, fastProbe: false),
+      ]
+    );
   }
 
   String _normalizeOptionalServerUrl(String input) {
@@ -175,6 +215,7 @@ class _AppConnectionResolver {
     String normalizedSource, {
     required bool force,
     bool quick = false,
+    bool fastLanProbe = false,
     CancelToken? cancelToken,
   }) async {
     void checkCancelled() {
@@ -191,6 +232,7 @@ class _AppConnectionResolver {
       final resolved = await _probeRedirectTarget(
         normalizedSource,
         quick: quick,
+        fastLanProbe: fastLanProbe,
         cancelToken: cancelToken,
       );
       checkCancelled();
@@ -208,6 +250,7 @@ class _AppConnectionResolver {
         final reachable = await _probeRedirectTarget(
           cached,
           quick: quick,
+          fastLanProbe: fastLanProbe,
           cancelToken: cancelToken,
         );
         checkCancelled();
@@ -228,6 +271,7 @@ class _AppConnectionResolver {
     final resolved = await _probeRedirectTarget(
       normalizedSource,
       quick: quick,
+      fastLanProbe: fastLanProbe,
       cancelToken: cancelToken,
     );
     checkCancelled();
@@ -244,18 +288,23 @@ class _AppConnectionResolver {
   Future<String?> _probeRedirectTarget(
     String sourceUrl, {
     bool quick = false,
+    bool fastLanProbe = false,
     CancelToken? cancelToken,
   }) async {
     _checkActive();
     if (cancelToken?.isCancelled ?? false) {
       throw const _StartupCancelled();
     }
+    final connectTimeout = fastLanProbe
+        ? const Duration(milliseconds: 1800)
+        : (quick ? const Duration(seconds: 3) : const Duration(seconds: 8));
+    final receiveTimeout = fastLanProbe
+        ? const Duration(milliseconds: 2500)
+        : (quick ? const Duration(seconds: 4) : const Duration(seconds: 12));
     final dio = Dio(
       BaseOptions(
-        connectTimeout:
-            quick ? const Duration(seconds: 3) : const Duration(seconds: 8),
-        receiveTimeout:
-            quick ? const Duration(seconds: 4) : const Duration(seconds: 12),
+        connectTimeout: connectTimeout,
+        receiveTimeout: receiveTimeout,
         followRedirects: true,
         maxRedirects: 8,
         validateStatus: (_) => true,

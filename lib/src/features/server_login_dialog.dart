@@ -20,12 +20,23 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
   late final TextEditingController _fnosPasswordController;
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
+  bool _preferLocalServer = false;
+  bool _preferLocalInitialized = false;
 
   bool get _hasAnyLinkAddress =>
       _serverController.text.trim().isNotEmpty ||
       _localServerController.text.trim().isNotEmpty;
 
   bool get _modeLocked => widget.profile != null;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_preferLocalInitialized) {
+      _preferLocalInitialized = true;
+      _preferLocalServer = AppScope.appOf(context).preferLocalServer;
+    }
+  }
 
   @override
   void initState() {
@@ -88,10 +99,14 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
     _refresh();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     final currentStateValue = _formKey.currentState;
     if (currentStateValue == null || !currentStateValue.validate()) return;
     final isFnid = _mode == _ServerLoginMode.fnid;
+    if (!isFnid) {
+      await AppScope.appOf(context).setPreferLocalServer(_preferLocalServer);
+      if (!mounted) return;
+    }
     final gatewayHost = isFnid
         ? FnosGateway.tryGatewayHostFromInput(_fnIdController.text)
         : null;
@@ -265,6 +280,36 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
                   hint: l10n.authLanHint,
                   icon: Icons.router_rounded,
                 ),
+                if (_localServerController.text.trim().isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SwitchListTile.adaptive(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    dense: true,
+                    title: Text(
+                      context.localeText(
+                        '内网可达时优先（跨网段 / VPN）',
+                        'Prefer LAN when reachable (cross-subnet / VPN)',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      context.localeText(
+                        '不在同一子网时仍先短时探测内网地址，不可达再回退广域网',
+                        'Briefly probe the LAN address across subnets before falling back to WAN',
+                      ),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: context.mutedText,
+                      ),
+                    ),
+                    value: _preferLocalServer,
+                    onChanged: (value) =>
+                        setState(() => _preferLocalServer = value),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 _InfoBox(
                   icon: Icons.info_outline_rounded,

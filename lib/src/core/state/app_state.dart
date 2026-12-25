@@ -91,6 +91,7 @@ class AppState extends ChangeNotifier {
   static const _fnConnectOrderPrefsKey = 'fn_connect_order';
   static const _fnConnectDisabledPrefsKey = 'fn_connect_disabled';
   static const _fnConnectIgnoreSslPrefsKey = 'fn_connect_ignore_ssl';
+  static const _preferLocalServerPrefsKey = 'prefer_local_server';
   late final _AppPreferences _preferences = _AppPreferences(
     api: () => api,
     preferences: () => _prefs,
@@ -110,8 +111,16 @@ class AppState extends ChangeNotifier {
   late final _AppConnectionResolver _connections = _AppConnectionResolver(
     preferences: () => _prefs,
     textForLocale: textForLocale,
+    preferLocalServer: () => preferLocalServer,
+    sameSubnetChecker: (url) =>
+        debugSameSubnetOverride?.call(url) ?? isServerOnCurrentIpv4Subnet(url),
     onChanged: _notifyIfActive,
   );
+
+  @visibleForTesting
+  Future<bool?> Function(String serverUrl)? debugSameSubnetOverride;
+
+  SharedPreferences? get cachedPreferences => _prefs;
 
   bool _disposed = false;
   void _notifyIfActive() {
@@ -184,6 +193,7 @@ class AppState extends ChangeNotifier {
   String serverUrl = 'http://localhost:3000';
   String localServerUrl = '';
   String activeUrl = 'http://localhost:3000';
+  bool preferLocalServer = false;
   ServerProfileMode serverMode = ServerProfileMode.direct;
   String fnId = '';
   String? gatewayCookie;
@@ -370,6 +380,14 @@ class AppState extends ChangeNotifier {
           FnConnectCandidateGroup group, bool enabled) =>
       _setGatewayGroupEnabled(group, enabled);
   Future<void> setFnConnectIgnoreSsl(bool value) => _setGatewayIgnoreSsl(value);
+  Future<void> setPreferLocalServer(bool value) async {
+    if (preferLocalServer == value) return;
+    preferLocalServer = value;
+    _prefs ??= await SharedPreferences.getInstance();
+    await _prefs?.setBool(_preferLocalServerPrefsKey, value);
+    _notifyIfActive();
+  }
+
   Future<bool> reprobeFnConnect() => _reprobeGateway();
   Future<void> switchFnConnectCandidate(FnConnectCandidate candidate) =>
       _switchGatewayCandidate(candidate);
