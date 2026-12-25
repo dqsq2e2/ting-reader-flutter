@@ -722,12 +722,9 @@ public class AudioService extends MediaBrowserServiceCompat {
 
     private void exitPlayingState() {
         if (config.androidStopForegroundOnPause) {
-            exitForegroundState();
+            legacyStopForeground(false);
         }
-    }
-
-    private void exitForegroundState() {
-        legacyStopForeground(false);
+        // The notification can stay foreground without keeping the CPU awake.
         releaseWakeLock();
     }
 

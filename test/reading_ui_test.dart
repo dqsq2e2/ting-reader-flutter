@@ -431,7 +431,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetViewInsets);
-    final app = _ReadingApp();
+    final app = _ReadingApp()
+      ..user = const User(id: 'admin', username: 'Admin', role: 'admin');
     final player = _ReadingPlayer()
       ..currentBook = const Book(id: 'book', libraryId: 'lib', title: 'Book')
       ..currentChapter = const Chapter(

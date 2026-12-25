@@ -46,6 +46,8 @@ class ApiClient {
   String? get cookie => _cookie;
   int get authRevision => _authRevision;
   Map<String, String> get clientHeaders => _clientHeaders;
+  bool get hasGatewayCredentials =>
+      (_cookie?.isNotEmpty ?? false) || _gatewayExtraHeaders.isNotEmpty;
   void close() => _dio.close(force: true);
 
   /// Headers required by native media clients as well as ordinary API calls.
@@ -130,6 +132,83 @@ class ApiClient {
       ),
       cancelToken: cancelToken,
     );
+  }
+
+  /// A null response means the server did not mark this as a resolver response.
+  /// A response with a null URL uses the server's media proxy.
+  Future<({Uri? url})?> resolveSourceAudio(
+    String chapterId, {
+    required CancelToken cancelToken,
+  }) async {
+    try {
+      final response = await _dio.get<ResponseBody>(
+        '/api/stream/${Uri.encodeComponent(chapterId)}',
+        queryParameters: {'resolve_source': true},
+        options: Options(
+          headers: {...authHeaders, 'Accept': 'application/json'},
+          followRedirects: false,
+          receiveTimeout: const Duration(seconds: 35),
+          responseType: ResponseType.stream,
+          validateStatus: (_) => true,
+        ),
+        cancelToken: cancelToken,
+      );
+      if (response.headers.value('x-ting-source-resolve') != '1') return null;
+
+      final contentType = response.headers
+          .value(Headers.contentTypeHeader)
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+      final body = response.data;
+      Object? result;
+      if (contentType == 'application/json' && body != null) {
+        final bytes = <int>[];
+        await for (final chunk in body.stream) {
+          if (bytes.length + chunk.length > 16 * 1024) {
+            throw const FormatException('Source resolution response too large');
+          }
+          bytes.addAll(chunk);
+        }
+        result = jsonDecode(utf8.decode(bytes));
+      }
+
+      final status = response.statusCode;
+      if (status != 200) {
+        throw DioException.badResponse(
+          statusCode: status ?? 0,
+          requestOptions: response.requestOptions,
+          response: Response(
+            requestOptions: response.requestOptions,
+            statusCode: status,
+            headers: response.headers,
+            data: result,
+          ),
+        );
+      }
+
+      if (result is! Map || !result.containsKey('url')) {
+        throw const FormatException('Invalid source resolution response');
+      }
+      final rawUrl = result['url'];
+      if (rawUrl == null) return (url: null);
+      final uri = rawUrl is String ? Uri.tryParse(rawUrl) : null;
+      if (uri == null ||
+          (uri.scheme != 'http' && uri.scheme != 'https') ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty) {
+        throw const FormatException('Invalid resolved audio URL');
+      }
+      return (url: uri);
+    } on DioException catch (failure) {
+      if (CancelToken.isCancel(failure)) return null;
+      rethrow;
+    } finally {
+      // Older servers may send audio rather than JSON. Close the response as
+      // soon as its headers identify it, without draining the body.
+      cancelToken.cancel();
+    }
   }
 
   /// Fetch a text asset from an absolute URL with the same credentials as API

@@ -21,6 +21,7 @@ import '../../shared/common/common_widgets.dart';
 import '../../shared/common/media_widgets.dart';
 import '../mine/bookmarks_page.dart';
 
+part 'parts/cast_sheet.dart';
 part 'parts/chapter_sheet.dart';
 part 'parts/collapsed_mini_player.dart';
 part 'parts/expanded_player.dart';

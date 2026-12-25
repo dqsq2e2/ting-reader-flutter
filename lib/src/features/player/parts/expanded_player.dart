@@ -245,6 +245,16 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
                 ),
               ),
             ),
+            if (!appState.offlineMode)
+              _IconCircle(
+                icon: Icons.cast_rounded,
+                ghost: true,
+                onPressed: () async => showModalBottomSheet<void>(
+                  context: context,
+                  useSafeArea: true,
+                  builder: (_) => _CastSheet(app: appState, player: player),
+                ),
+              ),
             _IconCircle(
               icon: Icons.settings_rounded,
               ghost: true,

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart' as audio_session;
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
@@ -208,11 +209,13 @@ class PlayerState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _transcodeSeekQueue = Future<void>.value();
   int _seekGeneration = 0;
   int _playGeneration = 0;
+  CancelToken? _sourceResolution;
   final Set<String> _durationSyncing = {};
   final Set<String> _durationSynced = {};
   bool _usingTranscodeStream = false;
   bool _usingAudioQueue = false;
   bool _usingGatewaySingleChapterSource = false;
+  bool _usingSourceProxy = false;
   // A single-file audiobook split into embedded chapters: one source for the
   // whole file, chapters are time ranges reached by seeking.
   bool _usingSegmentSource = false;
@@ -527,6 +530,7 @@ class PlayerState extends ChangeNotifier with WidgetsBindingObserver {
     _sleep.dispose();
     _bookOperations.dispose();
     _sourceCatalogue?.dispose();
+    _sourceResolution?.cancel();
     _playGeneration++;
     _seekGeneration++;
     if (appState.onGatewayLoginRequired == _pauseForGatewayReauthentication) {

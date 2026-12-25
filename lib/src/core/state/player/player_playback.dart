@@ -32,8 +32,11 @@ extension _PlayerPlayback on PlayerState {
     Chapter chapter, {
     double? startAt,
     bool autoPlay = true,
+    bool proxySource = false,
   }) async {
     final playGeneration = ++_playGeneration;
+    _sourceResolution?.cancel();
+    _sourceResolution = null;
     _connectingPlayback = true;
     _sourceCatalogue?.dispose();
     _sourceCatalogue = null;
@@ -73,6 +76,7 @@ extension _PlayerPlayback on PlayerState {
     _usingTranscodeStream = false;
     _usingAudioQueue = reuseQueue;
     _usingGatewaySingleChapterSource = false;
+    _usingSourceProxy = proxySource;
     _usingSegmentSource = false;
     _clearTranscodeClock();
     // 按集数睡眠：集数用完则阻止后续 _playWithSession 起播，并暂停旧音频。
@@ -97,12 +101,26 @@ extension _PlayerPlayback on PlayerState {
       if (!_isActivePlay(playGeneration, targetChapter.id)) return;
       usingLocalFile = localPath != null;
       if (useGatewaySingleChapter) {
-        await _setGatewaySingleChapterSource(
-          book,
-          targetChapter,
-          localPath: localPath,
-          position: resumePosition,
-        );
+        Future<void> loadSingleChapter() => _setGatewaySingleChapterSource(
+              book,
+              targetChapter,
+              localPath: localPath,
+              position: resumePosition,
+              proxySource: _usingSourceProxy,
+            );
+        try {
+          await loadSingleChapter();
+        } catch (failure) {
+          if (!_isActivePlay(playGeneration, targetChapter.id)) return;
+          if (failure is _SourceAudioResolutionFailure ||
+              book.libraryType != 'source' ||
+              localPath != null ||
+              _usingSourceProxy) {
+            rethrow;
+          }
+          _usingSourceProxy = true;
+          await loadSingleChapter();
+        }
       } else if (useSegmentSource) {
         await _setSegmentSource(
           book,
@@ -149,6 +167,20 @@ extension _PlayerPlayback on PlayerState {
       _startProgressTimer();
     } catch (err) {
       if (!_isActivePlay(playGeneration, targetChapter.id)) return;
+      if (err is _SourceAudioResolutionFailure) {
+        _stopProgressTimers();
+        try {
+          if (_audio.playing) await _audio.stop();
+        } catch (_) {
+          // Keep the original resolver failure as the user-facing error.
+        }
+        if (!_isActivePlay(playGeneration, targetChapter.id)) return;
+        error = err.cause is FormatException
+            ? appState.textForLocale(
+                '书源播放地址响应无效', 'Invalid audio source response')
+            : ApiError.messageFor(err.cause);
+        return;
+      }
       if (useGatewaySingleChapter && localPath == null) {
         final previousResume = _resumeAfterGatewayReauthentication;
         _resumeAfterGatewayReauthentication = !_suppressAutoPlay;
@@ -688,6 +720,34 @@ extension _PlayerPlayback on PlayerState {
       }
     }
     if (_suppressPositionUpdates) return;
+    final book = currentBook;
+    final chapter = currentChapter;
+    if (book != null &&
+        book.libraryType == 'source' &&
+        chapter != null &&
+        !_connectingPlayback &&
+        !_usingSourceProxy &&
+        !_usingTranscodeStream &&
+        !usingLocalFile) {
+      _suppressPositionUpdates = true;
+      final recovery = _playChapter(
+        book,
+        List.of(chapters),
+        chapter,
+        startAt: currentTime,
+        autoPlay: isPlaying || _audio.playing,
+        proxySource: true,
+      );
+      final recoveryGeneration = _playGeneration;
+      unawaited(recovery.catchError((Object recoveryError) {
+        if (!_isActivePlay(recoveryGeneration, chapter.id)) return;
+        _connectingPlayback = false;
+        _suppressPositionUpdates = false;
+        _usingSourceProxy = true;
+        _handleNativePlaybackError(recoveryError);
+      }));
+      return;
+    }
     error = ApiError.messageFor(failure);
     _usingAudioQueue = false;
     _suppressPositionUpdates = true;

@@ -5,8 +5,89 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ting_reader_flutter/src/core/api/api_client.dart';
+import 'package:ting_reader_flutter/src/core/api/api_error.dart';
 
 void main() {
+  test('source resolution reads JSON and leaves legacy media unopened',
+      () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final requests = <Uri>[];
+    final authorization = <String?>[];
+    server.listen((request) async {
+      requests.add(request.uri);
+      authorization.add(request.headers.value(HttpHeaders.authorizationHeader));
+      final response = request.response;
+      switch (request.uri.pathSegments.last) {
+        case 'direct?chapter':
+          response.headers.set('x-ting-source-resolve', '1');
+          response.headers.contentType = ContentType.json;
+          response
+              .write('{"url":"https://media.example/chapter.mp3?signed=1"}');
+        case 'proxy':
+          response.headers.set('x-ting-source-resolve', '1');
+          response.headers.contentType = ContentType.json;
+          response.write('{"url":null}');
+        case 'failure':
+        case 'legacy-failure':
+          if (request.uri.pathSegments.last == 'failure') {
+            response.headers.set('x-ting-source-resolve', '1');
+          }
+          response.statusCode = HttpStatus.badGateway;
+          response.headers.contentType = ContentType.json;
+          response
+              .write('{"error":"PluginError","message":"Source timed out"}');
+        case 'redirect':
+          response.statusCode = HttpStatus.found;
+          response.headers.set(HttpHeaders.locationHeader, '/external.mp3');
+        case 'audio':
+          response.headers.contentType = ContentType('audio', 'mpeg');
+          response.bufferOutput = false;
+          response.add([0, 0, 0]);
+          await response.flush();
+          // Keep streaming until the client closes the response.
+          return;
+      }
+      await response.close();
+    });
+    final client = ApiClient()
+      ..configure(
+        baseUrl: 'http://${server.address.address}:${server.port}',
+        token: 'fixture-token',
+      );
+    Future<({Uri? url})?> resolve(String chapterId) => client
+        .resolveSourceAudio(chapterId, cancelToken: CancelToken())
+        .timeout(const Duration(seconds: 5));
+
+    try {
+      expect((await resolve('direct?chapter'))?.url.toString(),
+          'https://media.example/chapter.mp3?signed=1');
+      expect(await resolve('proxy'), (url: null));
+      expect(await resolve('redirect'), isNull);
+      expect(await resolve('audio'), isNull);
+      expect(await resolve('legacy-failure'), isNull);
+      await expectLater(
+        resolve('failure'),
+        throwsA(isA<DioException>()
+            .having((failure) => failure.response?.statusCode, 'status', 502)
+            .having(ApiError.messageFor, 'message', 'Source timed out')),
+      );
+      expect(requests.map((uri) => uri.pathSegments.last), [
+        'direct?chapter',
+        'proxy',
+        'redirect',
+        'audio',
+        'legacy-failure',
+        'failure',
+      ]);
+      expect(requests.map((uri) => uri.queryParameters),
+          List.filled(6, {'resolve_source': 'true'}));
+      expect(authorization, List.filled(6, 'Bearer fixture-token'));
+    } finally {
+      client.close();
+      await server.close(force: true);
+    }
+  });
+
   test('different uploads with the same filename and size are never merged',
       () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

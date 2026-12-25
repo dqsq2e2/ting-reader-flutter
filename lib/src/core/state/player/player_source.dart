@@ -1,5 +1,11 @@
 part of '../player_state.dart';
 
+class _SourceAudioResolutionFailure implements Exception {
+  const _SourceAudioResolutionFailure(this.cause);
+
+  final Object cause;
+}
+
 /// Audio source construction, local downloads and notification metadata.
 extension _PlayerSources on PlayerState {
   // 原生队列复用与切章失败回退。
@@ -59,6 +65,7 @@ extension _PlayerSources on PlayerState {
     String chapterId, {
     String? transcodeFormat,
     double? seek,
+    bool proxySource = false,
   }) {
     final token = appState.token;
     final params = <String>[
@@ -67,6 +74,7 @@ extension _PlayerSources on PlayerState {
       if (transcodeFormat != null && transcodeFormat.isNotEmpty)
         'transcode=${Uri.encodeComponent(transcodeFormat)}',
       if (seek != null && seek > 0) 'seek=${seek.floor()}',
+      if (proxySource) 'proxy=true',
     ];
     return '${appState.activeUrl}/api/stream/$chapterId'
         '${params.isEmpty ? '' : '?${params.join('&')}'}';
@@ -83,6 +91,7 @@ extension _PlayerSources on PlayerState {
         firstUrl,
         mediaItem,
         initialPosition: initialPosition,
+        sendStreamHeaders: true,
       );
     } catch (_) {
       if (!appState.usesActiveOrigin(firstUrl)) rethrow;
@@ -97,6 +106,7 @@ extension _PlayerSources on PlayerState {
         buildUrl(),
         mediaItem,
         initialPosition: initialPosition,
+        sendStreamHeaders: true,
       );
     }
   }
@@ -105,6 +115,7 @@ extension _PlayerSources on PlayerState {
     String url,
     MediaItem mediaItem, {
     Duration? initialPosition,
+    required bool sendStreamHeaders,
   }) async {
     final authRevision = appState.api.authRevision;
     if (kIsWeb) {
@@ -115,7 +126,8 @@ extension _PlayerSources on PlayerState {
       _mediaAuthRevision = authRevision;
       return;
     }
-    final headers = _streamHeaders;
+    final headers =
+        sendStreamHeaders ? _streamHeaders : const <String, String>{};
     await _audio.setAudioSource(
       audio.AudioSource.uri(
         Uri.parse(url),
@@ -132,6 +144,7 @@ extension _PlayerSources on PlayerState {
     Chapter chapter, {
     required String? localPath,
     required double position,
+    bool proxySource = false,
   }) async {
     final mediaItem = _mediaItemFor(book, chapter);
     // Embedded chapters start partway into the shared file.
@@ -147,8 +160,56 @@ extension _PlayerSources on PlayerState {
       return;
     }
 
+    final onlineSource = book.libraryType == 'source';
+    var useProxy =
+        onlineSource && (proxySource || appState.api.hasGatewayCredentials);
+    if (onlineSource && !proxySource) {
+      String? resolvedUrl;
+      if (!kIsWeb) {
+        // Resolve with the API timeout so native audio only has to open media.
+        final playGeneration = _playGeneration;
+        final authRevision = appState.api.authRevision;
+        final cancellation = CancelToken();
+        _sourceResolution?.cancel();
+        _sourceResolution = cancellation;
+        try {
+          final resolution = await appState.api.resolveSourceAudio(
+            chapter.id,
+            cancelToken: cancellation,
+          );
+          if (!_isActivePlay(playGeneration, chapter.id) ||
+              !identical(_sourceResolution, cancellation)) {
+            return;
+          }
+          useProxy = appState.api.hasGatewayCredentials;
+          if (resolution != null && authRevision == appState.api.authRevision) {
+            resolvedUrl = resolution.url?.toString();
+            useProxy = resolvedUrl == null;
+          }
+        } catch (failure) {
+          throw _SourceAudioResolutionFailure(failure);
+        } finally {
+          if (identical(_sourceResolution, cancellation)) {
+            _sourceResolution = null;
+          }
+        }
+      }
+      if (!useProxy) {
+        _usingSourceProxy = false;
+        // The failure may be on the media host. Retry through the server
+        // before probing its address, and keep app headers on our own origin.
+        await _setAudioUrl(
+          resolvedUrl ?? _buildStreamUrl(chapter.id),
+          mediaItem,
+          initialPosition: startPosition,
+          sendStreamHeaders: false,
+        );
+        return;
+      }
+    }
+    if (onlineSource) _usingSourceProxy = useProxy;
     await _setAudioUrlWithRedirectRecovery(
-      () => streamUrl(chapter.id),
+      () => _buildStreamUrl(chapter.id, proxySource: useProxy),
       mediaItem: mediaItem,
       initialPosition: startPosition,
     );

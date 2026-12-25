@@ -89,7 +89,8 @@ Future<void> _initializeBackgroundAudio() async {
   await JustAudioBackground.init(
     androidNotificationChannelId: 'cn.tingreader.audio.playback',
     androidNotificationChannelName: 'Ting Reader Playback',
-    androidNotificationOngoing: true,
+    // Keep the media session resumable while paused in the background.
+    androidStopForegroundOnPause: false,
     androidShowNotificationBadge: true,
     fastForwardInterval: const Duration(seconds: 15),
     rewindInterval: const Duration(seconds: 15),

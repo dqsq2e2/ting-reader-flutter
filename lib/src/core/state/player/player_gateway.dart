@@ -70,7 +70,8 @@ extension _PlayerGateway on PlayerState {
     );
     _suppressPositionUpdates = true;
     try {
-      if (_usesGatewaySingleChapterPlayback && !_usingTranscodeStream) {
+      if ((_usesGatewaySingleChapterPlayback || book.libraryType == 'source') &&
+          !_usingTranscodeStream) {
         final localPath = _localFilePathFromChapter(chapter) ??
             await downloadState.localPathForChapter(chapter.id);
         usingLocalFile = localPath != null;
@@ -79,6 +80,7 @@ extension _PlayerGateway on PlayerState {
           chapter,
           localPath: localPath,
           position: resumePosition,
+          proxySource: _usingSourceProxy,
         );
         _usingAudioQueue = false;
         _usingGatewaySingleChapterSource = true;

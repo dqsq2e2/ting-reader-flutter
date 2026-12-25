@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:ting_reader_flutter/src/core/api/api_client.dart';
+import 'package:ting_reader_flutter/src/core/api/api_error.dart';
 import 'package:ting_reader_flutter/src/core/models/models.dart';
 import 'package:ting_reader_flutter/src/core/state/app_state.dart';
 import 'package:ting_reader_flutter/src/core/state/download_state.dart';
@@ -23,7 +24,18 @@ class _PlaybackApi extends ApiClient {
   final sessionProbes = <String>[];
   final sourceChapters = <Map<String, dynamic>>[];
   final sourcePages = <Map<String, dynamic>>[];
+  final sourceResolutionRequests = <String>[];
+  FutureOr<({Uri? url})?> Function(String, CancelToken)? sourceResolution;
   Future<void>? progressGate;
+
+  @override
+  Future<({Uri? url})?> resolveSourceAudio(
+    String chapterId, {
+    required CancelToken cancelToken,
+  }) async {
+    sourceResolutionRequests.add(chapterId);
+    return await sourceResolution?.call(chapterId, cancelToken);
+  }
 
   @override
   Future<Response<dynamic>> get(String path,
@@ -72,8 +84,16 @@ class _PlaybackApi extends ApiClient {
 
 class _PlaybackApp extends AppState {
   final _playbackApi = _PlaybackApi();
+  int activeUrlRecoveries = 0;
+
   @override
   _PlaybackApi get api => _playbackApi;
+
+  @override
+  Future<String?> recoverActiveUrl({CancelToken? cancelToken}) {
+    activeUrlRecoveries++;
+    return super.recoverActiveUrl(cancelToken: cancelToken);
+  }
 }
 
 class _Downloads extends DownloadState {
@@ -364,6 +384,12 @@ void main() {
   });
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const book = Book(id: 'book', libraryId: 'library', title: 'Book');
+  const sourceBook = Book(
+    id: 'book',
+    libraryId: 'source-library',
+    title: 'Online Book',
+    libraryType: 'source',
+  );
   late _NativeAudio native;
   late _PlaybackApp app;
   late _Downloads downloads;
@@ -867,11 +893,6 @@ void main() {
 
   test('online books resolve one stream and continue across lazy chapter pages',
       () async {
-    const sourceBook = Book(
-        id: 'book',
-        libraryId: 'source-library',
-        title: 'Online Book',
-        libraryType: 'source');
     app.api.sourceChapters.addAll([
       for (var i = 1; i <= 205; i++)
         {
@@ -889,6 +910,7 @@ void main() {
         startAt: 630);
     expect(native.sources.last['children'], isNull);
     expect(native.loadedUris.single.path, '/api/stream/source-100');
+    expect(native.loadedHeaders.single, isEmpty);
     expect(app.api.sourcePages, isEmpty);
     native.emit(processingState: 4, position: const Duration(seconds: 636));
     await waitForPlayback(() =>
@@ -903,6 +925,156 @@ void main() {
     expect(player.currentChapter?.id, 'source-100');
     expect(native.activeUri.path, '/api/stream/source-100');
     expect(player.chapters, hasLength(100));
+    expect(player.error, isNull);
+  });
+
+  test('online book startup retries through the server without transcoding',
+      () async {
+    native.failFirstLoad = true;
+    final item = chapter('source:1');
+    final media = Uri.parse('https://media.example/chapter.mp3?signature=test');
+    app.api.sourceResolution = (_, __) => (url: media);
+    await player.playChapter(sourceBook, [item], item, startAt: 42);
+
+    expect(app.api.sourceResolutionRequests, [item.id]);
+    expect(native.loadedUris.first, media);
+    expect(native.loadedHeaders.first, isEmpty);
+    expect(native.loadedUris.map((uri) => uri.queryParameters['proxy']),
+        [null, 'true']);
+    expect(app.activeUrlRecoveries, 0);
+    expect(native.activeUri.queryParameters['transcode'], isNull);
+    expect(native.initialPositions.last,
+        const Duration(seconds: 42).inMicroseconds);
+    expect(player.error, isNull);
+  });
+
+  test('online book uses the proxy when resolution requires it', () async {
+    app.api.sourceResolution = (_, __) => (url: null);
+    final item = chapter('source:1');
+    await player.playChapter(sourceBook, [item], item);
+
+    expect(app.api.sourceResolutionRequests, [item.id]);
+    expect(native.loadedUris.single.queryParameters['proxy'], 'true');
+    expect(player.error, isNull);
+  });
+
+  test('source resolver failure does not retry with an audio request',
+      () async {
+    app.api.sourceResolution = (_, __) => throw ApiError.local(
+          code: 'PluginError',
+          message: 'Source timed out',
+          reason: 'timeout',
+          operation: 'stream_chapter.resolve_source',
+        );
+    final item = chapter('source:1');
+    await player.playChapter(sourceBook, [item], item, startAt: 42);
+
+    expect(app.api.sourceResolutionRequests, [item.id]);
+    expect(native.loadedUris, isEmpty);
+    expect(app.activeUrlRecoveries, 0);
+    expect(player.error, 'Source timed out');
+    expect(player.isLoading, isFalse);
+    expect(player.currentTime, 42);
+  });
+
+  test('switching online chapters cancels the previous media resolution',
+      () async {
+    final first = chapter('source:1', id: 'first');
+    final second = chapter('source:2', id: 'second', index: 1);
+    final firstRequest = Completer<CancelToken>();
+    final firstResolution = Completer<({Uri? url})>();
+    final media = Uri.parse('https://media.example/second.mp3');
+    app.api.sourceResolution = (chapterId, cancellation) {
+      if (chapterId == first.id) {
+        firstRequest.complete(cancellation);
+        return firstResolution.future;
+      }
+      return (url: media);
+    };
+
+    final firstPlay = player.playChapter(sourceBook, [first, second], first);
+    final firstCancellation = await firstRequest.future;
+    await player.playChapter(sourceBook, [first, second], second);
+    expect(firstCancellation.isCancelled, isTrue);
+    firstResolution
+        .complete((url: Uri.parse('https://media.example/first.mp3')));
+    await firstPlay;
+
+    expect(native.loadedUris, [media]);
+    expect(player.currentChapter?.id, second.id);
+  });
+
+  test('legacy online book keeps gateway credentials on the server stream',
+      () async {
+    app.offlineMode = false;
+    app.api.isGatewaySession = () => true;
+    app.api.configure(
+        baseUrl: app.activeUrl, token: app.token, cookie: 'session=fixture');
+    app.api.setGatewayExtraHeaders({
+      'x-access-code': 'gateway-fixture',
+      'x-access-source': 'client-fixture',
+    });
+    final item = chapter('source:1');
+
+    await player.playChapter(sourceBook, [item], item, startAt: 42);
+
+    expect(app.api.sourceResolutionRequests, [item.id]);
+    expect(native.loadedUris.single.queryParameters['proxy'], 'true');
+    expect(native.loadedUris.single.queryParameters['transcode'], isNull);
+    expect(
+        native.loadedHeaders.single, containsPair('Cookie', 'session=fixture'));
+    expect(native.loadedHeaders.single,
+        containsPair('x-access-code', 'gateway-fixture'));
+    expect(native.loadedHeaders.single,
+        containsPair('x-access-source', 'client-fixture'));
+    expect(native.loadedHeaders.single, isNot(contains('Authorization')));
+  });
+
+  test('supported online book keeps gateway credentials off the direct URL',
+      () async {
+    app.offlineMode = false;
+    app.api.isGatewaySession = () => true;
+    app.api.configure(
+        baseUrl: app.activeUrl, token: app.token, cookie: 'session=fixture');
+    final media = Uri.parse('https://media.example/chapter.mp3');
+    app.api.sourceResolution = (_, __) => (url: media);
+    final item = chapter('source:1');
+    await player.playChapter(sourceBook, [item], item, startAt: 42);
+
+    expect(app.api.sourceResolutionRequests, [item.id]);
+    expect(native.loadedUris.single, media);
+    expect(native.loadedHeaders.single, isEmpty);
+    expect(player.error, isNull);
+  });
+
+  test('online book transcodes after direct and proxy loads both fail',
+      () async {
+    final item = chapter('source:1');
+    native.unsupportedChapterIds.add(item.id);
+    await player.playChapter(sourceBook, [item], item, startAt: 42);
+
+    expect(native.loadedUris.map((uri) => uri.queryParameters['proxy']),
+        [null, 'true', null]);
+    expect(app.activeUrlRecoveries, 1);
+    expect(native.activeUri.queryParameters['transcode'], 'mp3');
+    expect(native.activeUri.queryParameters['seek'], '42');
+    expect(player.error, isNull);
+  });
+
+  test('online book continues at its position after a native stream error',
+      () async {
+    final item = chapter('source:1');
+    native.holdPlayback = true;
+    await player.playChapter(sourceBook, [item], item, startAt: 42);
+    await waitForPlayback(() => player.isPlaying);
+    native.emitError(0);
+    await waitForPlayback(() =>
+        native.activeUri.queryParameters['proxy'] == 'true' &&
+        player.isPlaying);
+
+    expect(native.loadedUris, hasLength(2));
+    expect(native.initialPositions.last,
+        greaterThanOrEqualTo(const Duration(seconds: 42).inMicroseconds));
     expect(player.error, isNull);
   });
 

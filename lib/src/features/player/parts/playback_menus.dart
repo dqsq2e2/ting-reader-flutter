@@ -590,6 +590,7 @@ extension _PlaybackMenus on _ExpandedPlayerState {
   // 键盘避让和主动收起键盘参考 fork 的播放设置弹窗。
   // 来源 sliencio/ting-reader-flutter@df853a2
   Future<void> _openPlaybackSettings(PlayerState player, Book book) async {
+    final canEditBook = AppScope.appOf(context).isAdmin;
     final introController =
         TextEditingController(text: book.skipIntro.toString());
     final outroController =
@@ -657,22 +658,24 @@ extension _PlaybackMenus on _ExpandedPlayerState {
                         ],
                       ),
                       const SizedBox(height: 18),
-                      _PlaybackSettingField(
-                        controller: introController,
-                        icon: Icons.skip_previous_rounded,
-                        label:
-                            context.localeText('跳过片头 (秒)', 'Skip Intro (sec)'),
-                        hint: context.localeText('例如: 30', 'For example: 30'),
-                      ),
-                      const SizedBox(height: 18),
-                      _PlaybackSettingField(
-                        controller: outroController,
-                        icon: Icons.skip_next_rounded,
-                        label:
-                            context.localeText('跳过片尾 (秒)', 'Skip Outro (sec)'),
-                        hint: context.localeText('例如: 15', 'For example: 15'),
-                      ),
-                      const SizedBox(height: 18),
+                      if (canEditBook) ...[
+                        _PlaybackSettingField(
+                          controller: introController,
+                          icon: Icons.skip_previous_rounded,
+                          label: context.localeText(
+                              '跳过片头 (秒)', 'Skip Intro (sec)'),
+                          hint: context.localeText('例如: 30', 'For example: 30'),
+                        ),
+                        const SizedBox(height: 18),
+                        _PlaybackSettingField(
+                          controller: outroController,
+                          icon: Icons.skip_next_rounded,
+                          label: context.localeText(
+                              '跳过片尾 (秒)', 'Skip Outro (sec)'),
+                          hint: context.localeText('例如: 15', 'For example: 15'),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
                       StatefulBuilder(
                         builder: (context, setVolumeState) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -715,64 +718,68 @@ extension _PlaybackMenus on _ExpandedPlayerState {
                                 ),
                                 foregroundColor: context.mutedText,
                               ),
-                              child: Text(context.l10n.commonCancel),
+                              child: Text(canEditBook
+                                  ? context.l10n.commonCancel
+                                  : context.l10n.commonClose),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () async {
-                                FocusScope.of(dialogContext).unfocus();
-                                final skipIntro =
-                                    int.tryParse(introController.text.trim()) ??
-                                        0;
-                                final skipOutro =
-                                    int.tryParse(outroController.text.trim()) ??
-                                        0;
-                                try {
-                                  await player.savePlaybackSettings(
-                                      book, skipIntro, skipOutro);
-                                  if (mounted) _updateMenuState(() {});
-                                  if (!mounted) return;
-                                  if (dialogContext.mounted) {
-                                    Navigator.pop(dialogContext);
+                          if (canEditBook) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: () async {
+                                  FocusScope.of(dialogContext).unfocus();
+                                  final skipIntro = int.tryParse(
+                                          introController.text.trim()) ??
+                                      0;
+                                  final skipOutro = int.tryParse(
+                                          outroController.text.trim()) ??
+                                      0;
+                                  try {
+                                    await player.savePlaybackSettings(
+                                        book, skipIntro, skipOutro);
+                                    if (mounted) _updateMenuState(() {});
+                                    if (!mounted) return;
+                                    if (dialogContext.mounted) {
+                                      Navigator.pop(dialogContext);
+                                    }
+                                    if (!hostContext.mounted) return;
+                                    ScaffoldMessenger.of(hostContext)
+                                        .showSnackBar(
+                                      SnackBar(
+                                          content: Text(hostContext.localeText(
+                                              '播放设置已保存',
+                                              'Playback settings saved'))),
+                                    );
+                                  } catch (err) {
+                                    if (!mounted) return;
+                                    if (!hostContext.mounted) return;
+                                    ScaffoldMessenger.of(hostContext)
+                                        .showSnackBar(
+                                      SnackBar(
+                                          content: Text(hostContext.localeText(
+                                              '保存失败：${ApiError.messageFor(err)}',
+                                              'Save failed: ${ApiError.messageFor(err)}'))),
+                                    );
                                   }
-                                  if (!hostContext.mounted) return;
-                                  ScaffoldMessenger.of(hostContext)
-                                      .showSnackBar(
-                                    SnackBar(
-                                        content: Text(hostContext.localeText(
-                                            '播放设置已保存',
-                                            'Playback settings saved'))),
-                                  );
-                                } catch (err) {
-                                  if (!mounted) return;
-                                  if (!hostContext.mounted) return;
-                                  ScaffoldMessenger.of(hostContext)
-                                      .showSnackBar(
-                                    SnackBar(
-                                        content: Text(hostContext.localeText(
-                                            '保存失败：${ApiError.messageFor(err)}',
-                                            'Save failed: ${ApiError.messageFor(err)}'))),
-                                  );
-                                }
-                              },
-                              style: ElevatedButton.styleFrom(
-                                elevation: 8,
-                                shadowColor:
-                                    AppColors.primary500.withValues(alpha: 0.3),
-                                backgroundColor: AppColors.primary600,
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  elevation: 8,
+                                  shadowColor: AppColors.primary500
+                                      .withValues(alpha: 0.3),
+                                  backgroundColor: AppColors.primary600,
+                                  foregroundColor: Colors.white,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
                                 ),
+                                icon: const Icon(Icons.check_rounded, size: 20),
+                                label: Text(context.localeText('保存', 'Save')),
                               ),
-                              icon: const Icon(Icons.check_rounded, size: 20),
-                              label: Text(context.localeText('保存', 'Save')),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ],
