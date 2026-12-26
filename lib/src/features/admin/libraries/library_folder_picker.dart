@@ -12,40 +12,96 @@ class _FolderPickerDialog extends StatefulWidget {
 class _FolderPickerDialogState extends State<_FolderPickerDialog> {
   bool _loading = true;
   bool _rootsLoading = true;
+  bool _authorizing = false;
+  String? _folderError;
   String _selectedRoot = '';
   String _currentPath = '';
   List<_StorageRoot> _roots = [];
   List<_FolderEntry> _folders = [];
+  FnosStorageEnvironment _storageEnv = FnosStorageEnvironment.unsupported;
 
   @override
   void initState() {
     super.initState();
     // _loadRoots 读取 AppScope（InheritedWidget），initState 内同步调用会抛异常。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadRoots();
+      if (mounted) {
+        _loadStorageEnvironment();
+        _loadRoots();
+      }
     });
   }
 
-  Future<void> _loadRoots() async {
+  Future<void> _loadStorageEnvironment() async {
+    final env = await fetchFnosStorageEnvironment(AppScope.appOf(context));
+    if (!mounted) return;
+    setState(() => _storageEnv = env);
+  }
+
+  Future<void> _authorizeNewFolder() async {
+    final appName = _storageEnv.fnosAppName;
+    if (!_storageEnv.canAuthorize || appName == null || _authorizing) return;
+    setState(() => _authorizing = true);
+    try {
+      final result = await showFnosFolderAuthDialog(
+        context: context,
+        appName: appName,
+      );
+      if (!mounted || result == null) return;
+      if (result.isSuccess) {
+        await _loadRoots(
+            preferredPath: result.paths.isNotEmpty ? result.paths.first : null);
+      }
+    } finally {
+      if (mounted) setState(() => _authorizing = false);
+    }
+  }
+
+  Future<void> _reauthorizePath(String targetPath) async {
+    final appName = _storageEnv.fnosAppName;
+    if (!_storageEnv.canAuthorize ||
+        appName == null ||
+        targetPath.trim().isEmpty ||
+        _authorizing) {
+      return;
+    }
+    setState(() => _authorizing = true);
+    try {
+      final result = await showFnosFolderAuthDialog(
+        context: context,
+        appName: appName,
+        authorizePath: targetPath,
+      );
+      if (!mounted || result == null) return;
+      if (result.isSuccess) {
+        await _loadRoots(preferredPath: targetPath);
+      }
+    } finally {
+      if (mounted) setState(() => _authorizing = false);
+    }
+  }
+
+  Future<void> _loadRoots({String? preferredPath}) async {
     try {
       final res = await AppScope.appOf(context).api.get('/api/storage/roots');
       if (!mounted) return;
       final roots = asMapList(res.data).map(_StorageRoot.fromJson).toList();
-      final matched = _findRootForPath(widget.initialPath, roots);
+      final targetPath = preferredPath ?? widget.initialPath;
+      final matched = _findRootForPath(targetPath, roots);
       setState(() {
         _roots = roots;
         _selectedRoot =
             matched?.path ?? (roots.isNotEmpty ? roots.first.path : '');
         _currentPath = _selectedRoot.isEmpty
-            ? widget.initialPath
-            : _relativePathFromRoot(widget.initialPath, _selectedRoot);
+            ? targetPath
+            : _relativePathFromRoot(targetPath, _selectedRoot);
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _roots = [];
         _selectedRoot = '';
-        _currentPath = widget.initialPath;
+        _currentPath = preferredPath ?? widget.initialPath;
       });
     } finally {
       if (mounted) {
@@ -56,7 +112,10 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _folderError = null;
+    });
     try {
       final res = await AppScope.appOf(context).api.get(
         '/api/storage/folders',
@@ -71,14 +130,16 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _folders = []);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ApiError.messageFor(error,
-              fallback:
-                  context.localeText('无法读取文件夹', 'Could not load folders'))),
-        ),
-      );
+      setState(() {
+        _folders = [];
+        _folderError = ApiError.messageFor(
+          error,
+          fallback: context.localeText(
+            '无法读取此目录，可能缺少访问权限',
+            'Unable to read this folder (permission may be missing)',
+          ),
+        );
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -132,6 +193,29 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
                       ),
                     ),
                   ),
+                  if (_storageEnv.canAuthorize) ...[
+                    TextButton.icon(
+                      onPressed: _authorizing ? null : _authorizeNewFolder,
+                      icon: _authorizing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.verified_user_outlined, size: 17),
+                      label: Text(
+                        context.localeText('飞牛授权', 'fnOS Auth'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: context.localeText('刷新授权目录', 'Refresh folders'),
+                      onPressed: _loading
+                          ? null
+                          : () => _loadRoots(preferredPath: _selectedPath()),
+                      icon: const Icon(Icons.refresh_rounded, size: 20),
+                    ),
+                  ],
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close_rounded),
@@ -237,39 +321,115 @@ class _FolderPickerDialogState extends State<_FolderPickerDialog> {
                         ),
                       ),
                     )
-                  : _folders.isEmpty
+                  : _folderError != null
                       ? Padding(
-                          padding: const EdgeInsets.all(36),
-                          child: Text(
-                            context.localeText(
-                              '当前目录下没有子文件夹',
-                              'No subfolders here',
-                            ),
-                            style: TextStyle(color: context.mutedText),
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.lock_outline_rounded,
+                                color: Colors.amber,
+                                size: 30,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                _folderError!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: context.mutedText,
+                                ),
+                              ),
+                              if (_storageEnv.canAuthorize &&
+                                  _selectedPath().isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  onPressed: _authorizing
+                                      ? null
+                                      : () => _reauthorizePath(_selectedPath()),
+                                  icon: const Icon(
+                                    Icons.verified_user_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    context.localeText('重新授权', 'Re-authorize'),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          itemBuilder: (context, index) {
-                            final folder = _folders[index];
-                            return ListTile(
-                              leading: const Icon(
-                                Icons.folder_rounded,
-                                color: AppColors.primary500,
+                      : _folders.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.all(36),
+                              child: Text(
+                                context.localeText(
+                                  '当前目录下没有子文件夹',
+                                  'No subfolders here',
+                                ),
+                                style: TextStyle(color: context.mutedText),
                               ),
-                              title: Text(
-                                folder.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: const Icon(Icons.chevron_right_rounded),
-                              onTap: () => _go(folder.path),
-                            );
-                          },
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemCount: _folders.length,
-                        ),
+                            )
+                          : ListView.separated(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              itemBuilder: (context, index) {
+                                final folder = _folders[index];
+                                final fullPath = _selectedRoot.isEmpty
+                                    ? folder.path
+                                    : _joinRootAndSubPath(
+                                        _selectedRoot,
+                                        folder.path,
+                                      );
+                                return ListTile(
+                                  leading: Icon(
+                                    folder.readable
+                                        ? Icons.folder_rounded
+                                        : Icons.lock_outline_rounded,
+                                    color: folder.readable
+                                        ? AppColors.primary500
+                                        : Colors.amber,
+                                  ),
+                                  title: Text(
+                                    folder.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: folder.readable
+                                      ? null
+                                      : Text(
+                                          context.localeText(
+                                            '无读取权限',
+                                            'No read access',
+                                          ),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.amber,
+                                          ),
+                                        ),
+                                  trailing: !folder.readable &&
+                                          _storageEnv.canAuthorize
+                                      ? TextButton(
+                                          onPressed: _authorizing
+                                              ? null
+                                              : () =>
+                                                  _reauthorizePath(fullPath),
+                                          child: Text(
+                                            context.localeText(
+                                              '重新授权',
+                                              'Re-authorize',
+                                            ),
+                                          ),
+                                        )
+                                      : const Icon(Icons.chevron_right_rounded),
+                                  onTap: () => _go(folder.path),
+                                );
+                              },
+                              separatorBuilder: (_, __) =>
+                                  const Divider(height: 1),
+                              itemCount: _folders.length,
+                            ),
             ),
           ],
         ),
@@ -299,15 +459,18 @@ class _FolderEntry {
   const _FolderEntry({
     required this.name,
     required this.path,
+    this.readable = true,
   });
 
   final String name;
   final String path;
+  final bool readable;
 
   factory _FolderEntry.fromJson(Map<String, dynamic> json) {
     return _FolderEntry(
       name: json['name']?.toString() ?? 'Unnamed folder',
       path: json['path']?.toString() ?? '',
+      readable: json['readable'] != false,
     );
   }
 }

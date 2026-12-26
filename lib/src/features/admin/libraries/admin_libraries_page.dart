@@ -12,6 +12,8 @@ class _AdminLibrariesPageState extends State<AdminLibrariesPage> {
   bool _loaded = false;
   List<Library> _items = [];
   String? _scanningId;
+  String? _authorizingId;
+  FnosStorageEnvironment _storageEnv = FnosStorageEnvironment.unsupported;
 
   @override
   void didChangeDependencies() {
@@ -19,6 +21,47 @@ class _AdminLibrariesPageState extends State<AdminLibrariesPage> {
     if (!_loaded) {
       _loaded = true;
       _load();
+      _loadStorageEnvironment();
+    }
+  }
+
+  Future<void> _loadStorageEnvironment() async {
+    final env = await fetchFnosStorageEnvironment(AppScope.appOf(context));
+    if (!mounted) return;
+    setState(() => _storageEnv = env);
+  }
+
+  Future<void> _reauthorizeLibrary(Library library) async {
+    final appName = _storageEnv.fnosAppName;
+    final targetPath = library.url?.trim() ?? '';
+    if (!_storageEnv.canAuthorize ||
+        appName == null ||
+        targetPath.isEmpty ||
+        _authorizingId != null) {
+      return;
+    }
+    setState(() => _authorizingId = library.id);
+    try {
+      final result = await showFnosFolderAuthDialog(
+        context: context,
+        appName: appName,
+        authorizePath: targetPath,
+      );
+      if (!mounted || result == null) return;
+      if (result.isSuccess) {
+        _showSnack(context.localeText(
+          '目录权限已重新授予，正在自动增量扫描新增文件',
+          'Folder access re-granted; starting incremental scan',
+        ));
+        unawaited(_scan(library.id, mode: 'incremental'));
+      } else if (result.status == FnosFolderAuthStatus.error) {
+        _showSnack(context.localeText(
+          '目录授权未完成，请确认以管理员身份登录飞牛网关',
+          'Folder authorization did not complete. Ensure you are signed into fnOS gateway as an admin.',
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _authorizingId = null);
     }
   }
 
@@ -118,6 +161,11 @@ class _AdminLibrariesPageState extends State<AdminLibrariesPage> {
                 _LibraryCard(
                   library: _items[i],
                   scanning: _scanningId == _items[i].id,
+                  authorizing: _authorizingId == _items[i].id,
+                  canReauthorize: _storageEnv.canAuthorize &&
+                      _items[i].libraryType == 'local' &&
+                      (_items[i].url?.trim().isNotEmpty ?? false),
+                  onReauthorize: () => _reauthorizeLibrary(_items[i]),
                   onScanMode: (mode) => _scan(_items[i].id, mode: mode),
                   onEdit: () => _openEditor(_items[i]),
                   onDelete: () => _delete(_items[i]),
@@ -216,6 +264,9 @@ class _LibraryCard extends StatelessWidget {
   const _LibraryCard({
     required this.library,
     required this.scanning,
+    required this.authorizing,
+    required this.canReauthorize,
+    required this.onReauthorize,
     required this.onScanMode,
     required this.onEdit,
     required this.onDelete,
@@ -223,6 +274,9 @@ class _LibraryCard extends StatelessWidget {
 
   final Library library;
   final bool scanning;
+  final bool authorizing;
+  final bool canReauthorize;
+  final VoidCallback onReauthorize;
   final ValueChanged<String> onScanMode;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -344,6 +398,15 @@ class _LibraryCard extends StatelessWidget {
                 )
               else
                 _LibrarySyncButton(scanning: scanning, onSelected: onScanMode),
+              if (canReauthorize)
+                _SoftIconButton(
+                  icon: authorizing
+                      ? Icons.hourglass_top_rounded
+                      : Icons.verified_user_outlined,
+                  tooltip:
+                      context.localeText('重新授权目录权限', 'Re-authorize folder'),
+                  onPressed: authorizing ? null : onReauthorize,
+                ),
               _SoftIconButton(
                 icon: Icons.edit_rounded,
                 tooltip: context.localeText('编辑存储库', 'Edit library'),
@@ -613,7 +676,7 @@ class _SoftIconButton extends StatefulWidget {
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final bool danger;
 
   @override
@@ -625,6 +688,7 @@ class _SoftIconButtonState extends State<_SoftIconButton> {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = widget.onPressed != null;
     final hoverColor =
         widget.danger ? const Color(0xffef4444) : AppColors.primary600;
     final hoverBackground = widget.danger
@@ -638,14 +702,16 @@ class _SoftIconButtonState extends State<_SoftIconButton> {
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
+        onEnter: (_) {
+          if (enabled) setState(() => _hovered = true);
+        },
         onExit: (_) => setState(() => _hovered = false),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: _hovered ? hoverBackground : Colors.transparent,
+            color: enabled && _hovered ? hoverBackground : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: IconButton(
@@ -654,6 +720,7 @@ class _SoftIconButtonState extends State<_SoftIconButton> {
             constraints: const BoxConstraints.tightFor(width: 40, height: 40),
             splashRadius: 20,
             color: _hovered ? hoverColor : AppColors.slate400,
+            disabledColor: AppColors.slate400.withValues(alpha: 0.45),
             icon: Icon(widget.icon, size: 20),
           ),
         ),

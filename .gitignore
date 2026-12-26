@@ -75,6 +75,9 @@ test/*
 !test/cover_image_test.dart
 !test/playlist_layout_test.dart
 !test/default_admin_credentials_test.dart
+!test/cross_subnet_lan_preference_test.dart
+!test/home_progressive_test.dart
+!test/fnos_folder_auth_test.dart
 preview_screenshots/
 real_compare_screenshots/
 web_compare_screenshots/

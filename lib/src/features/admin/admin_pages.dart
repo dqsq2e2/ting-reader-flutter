@@ -23,6 +23,7 @@ import '../../shared/cards/bookshelf_list_tile.dart' show bookPrimaryCredit;
 import '../../shared/common/common_widgets.dart';
 import '../../shared/dialogs/dialog_label.dart';
 import '../../shared/dialogs/unverified_plugin_dialog.dart';
+import 'libraries/fnos_folder_auth_dialog.dart';
 
 part 'libraries/admin_libraries_page.dart';
 part 'libraries/library_folder_picker.dart';
