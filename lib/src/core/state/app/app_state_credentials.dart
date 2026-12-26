@@ -32,6 +32,8 @@ extension _AppStateCredentials on AppState {
     if (_prefs?.getBool(_sessionRestoreDisabledPrefsKey) == true) {
       token = null;
       gatewayCookie = null;
+      gatewaySecret = null;
+      gatewayLongToken = null;
       return;
     }
     final key = _prefs?.getString(_sessionScopePrefsKey) ?? _sessionSecretKey();
@@ -53,6 +55,8 @@ extension _AppStateCredentials on AppState {
     await _prefs?.remove(AppState._gatewayCookiePrefsKey);
     token = _nonEmptyCredential(record?['token']);
     gatewayCookie = _nonEmptyCredential(record?['cookie']);
+    gatewaySecret = _nonEmptyCredential(record?['fnos_secret']);
+    gatewayLongToken = _nonEmptyCredential(record?['fnos_long_token']);
   }
 
   Future<void> _persistSessionCredentials() async {
@@ -62,6 +66,8 @@ extension _AppStateCredentials on AppState {
     await _credentials.write(key, {
       'token': token ?? '',
       'cookie': gatewayCookie ?? '',
+      'fnos_secret': gatewaySecret ?? '',
+      'fnos_long_token': gatewayLongToken ?? '',
     });
     await _prefs?.setString(_sessionScopePrefsKey, key);
     await _prefs?.remove(_sessionRestoreDisabledPrefsKey);
@@ -91,7 +97,11 @@ extension _AppStateCredentials on AppState {
     final profiles = <SavedServerProfile>[];
     for (final profile in savedServers) {
       if ('${_serverProfileSecretKey(profile)}.session' == key) {
-        final cleared = profile.copyWith(gatewayCookie: '');
+        final cleared = profile.copyWith(
+          gatewayCookie: '',
+          gatewaySecret: '',
+          gatewayLongToken: '',
+        );
         await _storeServerProfileSecrets(cleared);
         profiles.add(cleared);
       } else {
@@ -144,6 +154,8 @@ extension _AppStateCredentials on AppState {
         'fnos_password':
             await _secureStorage.read(key: '$key.fnos') ?? profile.fnosPassword,
         'cookie': profile.gatewayCookie,
+        'fnos_secret': profile.gatewaySecret,
+        'fnos_long_token': profile.gatewayLongToken,
         'access_code': profile.fnAccessCode,
       };
       await _credentials.write('$key.credentials', record);
@@ -154,6 +166,8 @@ extension _AppStateCredentials on AppState {
       password: record['password'] ?? '',
       fnosPassword: record['fnos_password'] ?? '',
       gatewayCookie: record['cookie'] ?? '',
+      gatewaySecret: record['fnos_secret'] ?? '',
+      gatewayLongToken: record['fnos_long_token'] ?? '',
       fnAccessCode: record['access_code'] ?? '',
     );
   }
@@ -167,6 +181,8 @@ extension _AppStateCredentials on AppState {
       'password': profile.password,
       'fnos_password': profile.fnosPassword,
       'cookie': profile.gatewayCookie,
+      'fnos_secret': profile.gatewaySecret,
+      'fnos_long_token': profile.gatewayLongToken,
       'access_code': profile.fnAccessCode,
     });
     if (replaceProfile != null &&

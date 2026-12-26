@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -7,6 +8,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_win_floating/webview_plugin.dart';
 
 import '../../../core/auth/fn_access_code.dart';
+import '../../../core/auth/fn_connect_client.dart';
 import '../../../core/auth/fnos_gateway_auth.dart';
 import '../../../core/state/app_state.dart';
 import '../../../core/theme/app_theme.dart';
@@ -94,6 +96,86 @@ class FnosFolderAuthHelper {
 
   static String _callbackPath(String appName) =>
       '/app/$appName/fnos-auth-callback';
+
+  static Uri buildBootstrapUri(Uri authUri, {String? state}) => Uri(
+        scheme: authUri.scheme,
+        host: authUri.host,
+        port: authUri.hasPort ? authUri.port : null,
+        path: '/robots.txt',
+        queryParameters: state != null && state.trim().isNotEmpty
+            ? {'_tr_auth': state}
+            : null,
+      );
+
+  static bool isBootstrapUri(Uri uri) =>
+      uri.path.replaceAll(RegExp(r'/+$'), '') == '/robots.txt';
+
+  static String _sanitizeCookieValue(String raw) =>
+      raw.replaceAll(RegExp(r'[\r\n;]'), '').trim();
+
+  /// 在同源轻量引导页（`/robots.txt`）上写入飞牛 Web SPA 所需的登录态，
+  /// 随后跳转至 `/app-auth/*` 授权页：
+  /// 1. 若服务器开启了访问码，先向 `/access_code_verify` 换取浏览器侧访问码 Cookie；
+  /// 2. 写入 `localStorage['fnos-Secret']` 与 `os-keep-login`（供 WebSocket HMAC 签名）；
+  /// 3. 同时写入新版飞牛（>= 1.2.0503 `ticket-cookie` 模式）读取的 `ost` / `osrt`
+  ///    与旧版飞牛读取的 `fnos-token` / `fnos-long-token`，以及中继 `mode=relay`。
+  static String buildSessionBootstrapScript({
+    required Uri targetUri,
+    String? token,
+    String? secret,
+    String? longToken,
+    bool isRelay = false,
+    String? accessCode,
+  }) {
+    final safeToken = _sanitizeCookieValue(token ?? '');
+    final safeSecret = (secret ?? '').trim();
+    final safeLongToken = _sanitizeCookieValue(longToken ?? '');
+    final trimmedAccessCode = (accessCode ?? '').trim();
+    final encodedAccessCode = trimmedAccessCode.isEmpty
+        ? ''
+        : base64.encode(utf8.encode(trimmedAccessCode));
+    return '''
+(async function() {
+  var targetUrl = ${jsonEncode(targetUri.toString())};
+  var accessCode = ${jsonEncode(encodedAccessCode)};
+  var token = ${jsonEncode(safeToken)};
+  var secret = ${jsonEncode(safeSecret)};
+  var longToken = ${jsonEncode(safeLongToken)};
+  var isRelay = ${isRelay ? 'true' : 'false'};
+  try {
+    if (accessCode) {
+      await fetch('/access_code_verify', {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: {
+          'x-access-code': accessCode,
+          'x-access-source': 'web'
+        }
+      }).catch(function() {});
+    }
+    if (secret) {
+      try {
+        window.localStorage.setItem('fnos-Secret', secret);
+        window.localStorage.setItem('os-keep-login', '1');
+      } catch (e) {}
+    }
+    if (token) {
+      document.cookie = 'ost=' + token + '; path=/; SameSite=Lax';
+      document.cookie = 'fnos-token=' + token + '; path=/; SameSite=Strict';
+    }
+    if (longToken) {
+      document.cookie = 'osrt=' + longToken + '; path=/; SameSite=Lax';
+      document.cookie = 'fnos-long-token=' + longToken + '; path=/; SameSite=Strict';
+    }
+    if (isRelay) {
+      document.cookie = 'mode=relay; path=/';
+    }
+  } finally {
+    window.location.replace(targetUrl);
+  }
+})();
+''';
+  }
 
   static Uri? buildPickSharedFileUri({
     required String activeUrl,
@@ -271,6 +353,15 @@ class _FnosFolderAuthWebViewDialogState
   bool _completed = false;
   String? _error;
   bool _started = false;
+  bool _bootstrapping = false;
+  bool _bootstrapScriptSent = false;
+  Timer? _bootstrapTimer;
+  String? _sessionToken;
+  String? _sessionSecret;
+  String? _sessionLongToken;
+  String? _accessCode;
+  bool _isRelay = false;
+  Map<String, String> _extraHeaders = const {};
 
   bool get _webViewSupported =>
       !kIsWeb &&
@@ -280,12 +371,28 @@ class _FnosFolderAuthWebViewDialogState
           defaultTargetPlatform == TargetPlatform.windows);
 
   @override
+  void dispose() {
+    _bootstrapTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
       _initWebView();
     }
+  }
+
+  Future<void> _fallbackLoadAuthUri(WebViewController controller) async {
+    _bootstrapTimer?.cancel();
+    if (!mounted || _completed || !_bootstrapping) return;
+    _bootstrapping = false;
+    await controller.loadRequest(
+      widget.authUri,
+      headers: _extraHeaders,
+    );
   }
 
   Future<void> _initWebView() async {
@@ -299,6 +406,16 @@ class _FnosFolderAuthWebViewDialogState
 
     try {
       final appState = AppScope.appOf(context);
+      await appState.ensureGatewayWebSessionCredentials();
+      if (!mounted) return;
+
+      _sessionToken = FnConnectClient.tokenFromCookie(appState.gatewayCookie);
+      _sessionSecret = appState.gatewaySecret?.trim();
+      _sessionLongToken = appState.gatewayLongToken?.trim();
+      _accessCode = appState.savedGatewayProfile?.fnAccessCode.trim();
+      _isRelay = appState.fnConnectCurrentIsRelay;
+      _extraHeaders = FnAccessCode.headers(_accessCode);
+
       final controller = defaultTargetPlatform == TargetPlatform.windows
           ? WebViewController.fromPlatformCreationParams(
               const WindowsWebViewControllerCreationParams(
@@ -318,24 +435,66 @@ class _FnosFolderAuthWebViewDialogState
             return NavigationDecision.navigate;
           },
           onPageStarted: (url) {
-            _tryHandleCallbackUrl(url);
+            if (_tryHandleCallbackUrl(url)) return;
+            final uri = Uri.tryParse(url);
+            if (_bootstrapping &&
+                _bootstrapScriptSent &&
+                uri != null &&
+                (uri.scheme == 'http' || uri.scheme == 'https') &&
+                !FnosFolderAuthHelper.isBootstrapUri(uri)) {
+              _bootstrapTimer?.cancel();
+            }
           },
           onUrlChange: (change) {
             final url = change.url;
             if (url != null) _tryHandleCallbackUrl(url);
           },
-          onPageFinished: (_) {
-            if (mounted && !_completed) {
+          onPageFinished: (url) {
+            if (!mounted || _completed) return;
+            final uri = Uri.tryParse(url);
+            final isHttp =
+                uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+            if (_bootstrapping) {
+              if (!isHttp) return;
+              if (!_bootstrapScriptSent &&
+                  FnosFolderAuthHelper.isBootstrapUri(uri)) {
+                _bootstrapScriptSent = true;
+                _bootstrapTimer?.cancel();
+                final script = FnosFolderAuthHelper.buildSessionBootstrapScript(
+                  targetUri: widget.authUri,
+                  token: _sessionToken,
+                  secret: _sessionSecret,
+                  longToken: _sessionLongToken,
+                  isRelay: _isRelay,
+                  accessCode: _accessCode,
+                );
+                controller.runJavaScript(script).catchError((_) {
+                  _fallbackLoadAuthUri(controller);
+                });
+                return;
+              }
+              if (_bootstrapScriptSent &&
+                  !FnosFolderAuthHelper.isBootstrapUri(uri)) {
+                _bootstrapping = false;
+                _bootstrapTimer?.cancel();
+                setState(() => _loading = false);
+              }
+              return;
+            }
+            if (isHttp) {
               setState(() => _loading = false);
             }
           },
           onWebResourceError: (error) {
-            if (error.isForMainFrame == true && mounted && !_completed) {
-              setState(() {
-                _loading = false;
-                _error = error.description;
-              });
+            if (error.isForMainFrame != true || !mounted || _completed) return;
+            if (_bootstrapping && !_bootstrapScriptSent) {
+              _fallbackLoadAuthUri(controller);
+              return;
             }
+            setState(() {
+              _loading = false;
+              _error = error.description;
+            });
           },
         ),
       );
@@ -344,24 +503,42 @@ class _FnosFolderAuthWebViewDialogState
         controller: controller,
         targetUri: widget.authUri,
         cookieHeader: appState.gatewayCookie,
+        longToken: _sessionLongToken,
       );
 
-      final extraHeaders = FnAccessCode.headers(
-        appState.savedGatewayProfile?.fnAccessCode,
-      );
       if (defaultTargetPlatform == TargetPlatform.windows &&
           controller.platform is WindowsPlatformWebViewController &&
-          extraHeaders.isNotEmpty) {
+          _extraHeaders.isNotEmpty) {
         await (controller.platform as WindowsPlatformWebViewController)
-            .setRequestHeaders(widget.authUri, headers: extraHeaders);
+            .setRequestHeaders(widget.authUri, headers: _extraHeaders);
       }
+
+      final shouldBootstrap = (_sessionToken?.isNotEmpty ?? false) ||
+          (_sessionSecret?.isNotEmpty ?? false) ||
+          (_accessCode?.isNotEmpty ?? false);
 
       if (!mounted) return;
       setState(() => _controller = controller);
-      await controller.loadRequest(
-        widget.authUri,
-        headers: extraHeaders,
-      );
+      if (shouldBootstrap) {
+        _bootstrapping = true;
+        _bootstrapScriptSent = false;
+        _bootstrapTimer?.cancel();
+        _bootstrapTimer = Timer(const Duration(seconds: 6), () {
+          _fallbackLoadAuthUri(controller);
+        });
+        await controller.loadRequest(
+          FnosFolderAuthHelper.buildBootstrapUri(
+            widget.authUri,
+            state: widget.expectedState,
+          ),
+          headers: _extraHeaders,
+        );
+      } else {
+        await controller.loadRequest(
+          widget.authUri,
+          headers: _extraHeaders,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -375,9 +552,14 @@ class _FnosFolderAuthWebViewDialogState
     required WebViewController controller,
     required Uri targetUri,
     required String? cookieHeader,
+    String? longToken,
   }) async {
     final rawCookie = cookieHeader?.trim() ?? '';
-    if (rawCookie.isEmpty || targetUri.host.isEmpty) return;
+    final trimmedLongToken = longToken?.trim() ?? '';
+    if ((rawCookie.isEmpty && trimmedLongToken.isEmpty) ||
+        targetUri.host.isEmpty) {
+      return;
+    }
 
     final windowsController = defaultTargetPlatform == TargetPlatform.windows &&
             controller.platform is WindowsPlatformWebViewController
@@ -386,23 +568,43 @@ class _FnosFolderAuthWebViewDialogState
     final cookieManager =
         windowsController == null ? WebViewCookieManager() : null;
 
+    final pairs = <(String, String)>[];
     for (final pair in rawCookie.split(';')) {
       final separator = pair.indexOf('=');
       if (separator <= 0) continue;
       final name = pair.substring(0, separator).trim();
       final value = pair.substring(separator + 1).trim();
       if (name.isEmpty) continue;
+      pairs.add((name, value));
+      if (name.toLowerCase() == 'fnos-token' && value.isNotEmpty) {
+        pairs.add(('ost', value));
+      }
+    }
+    if (trimmedLongToken.isNotEmpty) {
+      pairs.add(('osrt', trimmedLongToken));
+      pairs.add(('fnos-long-token', trimmedLongToken));
+    }
 
-      final cookie = WebViewCookie(
-        name: name,
-        value: value,
-        domain: FnosGateway.cookieDomainForHost(targetUri.host),
-        path: '/',
-      );
-      if (windowsController != null) {
-        await windowsController.setCookie(cookie);
-      } else {
-        await cookieManager?.setCookie(cookie);
+    // Android CookieManager 将 domain 作为 URL 写入 Host Cookie；
+    // 必须同时写入精确 host（如 fnid.fnos.net）与中继父域，避免子域读不到 fnos-token。
+    final domains = <String>{
+      targetUri.host,
+      FnosGateway.cookieDomainForHost(targetUri.host),
+    };
+
+    for (final domain in domains) {
+      for (final (name, value) in pairs) {
+        final cookie = WebViewCookie(
+          name: name,
+          value: value,
+          domain: domain,
+          path: '/',
+        );
+        if (windowsController != null) {
+          await windowsController.setCookie(cookie);
+        } else {
+          await cookieManager?.setCookie(cookie);
+        }
       }
     }
   }

@@ -60,6 +60,10 @@ extension _AppGateway on AppState {
       serverUrl = 'https://${result.session.relayHost}';
       activeUrl = result.appBaseUrl;
       gatewayCookie = result.cookie;
+      gatewaySecret =
+          result.session.secret.isNotEmpty ? result.session.secret : null;
+      gatewayLongToken =
+          result.session.longToken.isNotEmpty ? result.session.longToken : null;
       // Keep the UI session alive until renewal succeeds or requires login.
       // The login request itself must not carry the previous API token.
       api.configure(baseUrl: activeUrl, token: null, cookie: gatewayCookie);
@@ -88,6 +92,8 @@ extension _AppGateway on AppState {
           mode: ServerProfileMode.fnosGateway,
           fnId: fnId,
           gatewayCookie: gatewayCookie,
+          gatewaySecret: gatewaySecret ?? '',
+          gatewayLongToken: gatewayLongToken ?? '',
           gatewayCookieAt: DateTime.now(),
           lastLoginAt: DateTime.now(),
         ),
@@ -465,6 +471,87 @@ extension _AppGateway on AppState {
       gatewayCookie = previousCookie;
       api.configure(baseUrl: activeUrl, token: token, cookie: gatewayCookie);
       rethrow;
+    }
+  }
+
+  /// 确保当前统一网关会话已持有飞牛网页端所需的 `fnos-Secret`（WebSocket HMAC 密钥）
+  /// 与 `fnos-token`。
+  ///
+  /// 旧版本升级上来的会话可能仅持久化了 `gatewayCookie`（`fnos-token`），
+  /// 此时唤起 `/app-auth/*` 授权页前静默补签一次 `fnConnect.login` 以获取并保存
+  /// 解密后的 `fnos-Secret` 和 `fnos-long-token`，避免授权页反复弹出飞牛登录框。
+  Future<bool> _ensureGatewayWebSessionCredentials() async {
+    if (_disposed ||
+        offlineMode ||
+        serverMode != ServerProfileMode.fnosGateway) {
+      return false;
+    }
+
+    final currentToken = FnConnectClient.tokenFromCookie(gatewayCookie);
+    if (currentToken != null && (gatewaySecret?.trim().isNotEmpty ?? false)) {
+      return true;
+    }
+
+    final profile = savedGatewayProfile;
+    if (profile != null &&
+        profile.gatewaySecret.trim().isNotEmpty &&
+        currentToken != null &&
+        FnConnectClient.tokenFromCookie(profile.gatewayCookie) ==
+            currentToken) {
+      gatewaySecret = profile.gatewaySecret.trim();
+      if ((gatewayLongToken?.trim().isEmpty ?? true) &&
+          profile.gatewayLongToken.trim().isNotEmpty) {
+        gatewayLongToken = profile.gatewayLongToken.trim();
+      }
+      await _persistSessionCredentials();
+      return true;
+    }
+
+    if (profile == null ||
+        profile.fnosUsername.trim().isEmpty ||
+        profile.fnosPassword.isEmpty) {
+      return false;
+    }
+
+    final rawFnId = profile.fnId.trim().isNotEmpty ? profile.fnId : fnId;
+    if (rawFnId.trim().isEmpty) return false;
+
+    try {
+      final session = await fnConnect.login(
+        relayHost: FnosGateway.hostForFnId(rawFnId),
+        username: profile.fnosUsername.trim(),
+        password: profile.fnosPassword,
+        accessCode: profile.fnAccessCode.trim().isEmpty
+            ? null
+            : profile.fnAccessCode.trim(),
+        deviceId: await _fnDeviceDid(),
+        ignoreSsl: fnConnectIgnoreSsl,
+      );
+      if (_disposed || session.token.trim().isEmpty) return false;
+      final nextCookie = FnConnectClient.cookieHeader(
+        session.token,
+        relay: fnConnectCurrentIsRelay,
+      );
+      gatewayCookie = nextCookie;
+      gatewaySecret =
+          session.secret.trim().isNotEmpty ? session.secret.trim() : null;
+      gatewayLongToken =
+          session.longToken.trim().isNotEmpty ? session.longToken.trim() : null;
+      api.configure(baseUrl: activeUrl, token: token, cookie: gatewayCookie);
+      await _persistSessionCredentials();
+      await _saveServerProfile(
+        profile.copyWith(
+          gatewayCookie: nextCookie,
+          gatewaySecret: gatewaySecret ?? '',
+          gatewayLongToken: gatewayLongToken ?? '',
+          gatewayCookieAt: DateTime.now(),
+        ),
+        replaceProfile: profile,
+      );
+      _notifyIfActive();
+      return gatewaySecret?.isNotEmpty ?? false;
+    } catch (_) {
+      return false;
     }
   }
 

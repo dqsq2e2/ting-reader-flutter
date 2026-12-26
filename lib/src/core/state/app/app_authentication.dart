@@ -211,6 +211,14 @@ extension _AppAuthentication on AppState {
         (hasGatewayProfile && needsGatewayLogin) || needsDirectLogin;
     Map<String, dynamic> map;
     var resolvedGatewayCookie = gatewayCookie?.trim() ?? '';
+    var resolvedGatewaySecret =
+        replaceProfile?.gatewayCookie.trim() == resolvedGatewayCookie
+            ? (replaceProfile?.gatewaySecret.trim() ?? '')
+            : '';
+    var resolvedGatewayLongToken =
+        replaceProfile?.gatewayCookie.trim() == resolvedGatewayCookie
+            ? (replaceProfile?.gatewayLongToken.trim() ?? '')
+            : '';
     // 访问码来源优先级：本次登录输入 > 被替换/编辑的配置中已保存的值。
     var resolvedAccessCode =
         (fnAccessCode != null && fnAccessCode.trim().isNotEmpty)
@@ -305,6 +313,8 @@ extension _AppAuthentication on AppState {
           activeUrl = result.appBaseUrl;
           serverMode = ServerProfileMode.fnosGateway;
           resolvedGatewayCookie = result.cookie;
+          resolvedGatewaySecret = result.session.secret.trim();
+          resolvedGatewayLongToken = result.session.longToken.trim();
           api.configure(
             baseUrl: activeUrl,
             token: null,
@@ -359,6 +369,8 @@ extension _AppAuthentication on AppState {
       serverMode = ServerProfileMode.direct;
       this.fnId = '';
       resolvedGatewayCookie = '';
+      resolvedGatewaySecret = '';
+      resolvedGatewayLongToken = '';
       api.configure(baseUrl: activeUrl, token: null, cookie: null);
       map = await _loginToTingReader(
         username,
@@ -374,6 +386,12 @@ extension _AppAuthentication on AppState {
     needsDirectLogin = false;
     this.gatewayCookie = hasGatewayProfile && resolvedGatewayCookie.isNotEmpty
         ? resolvedGatewayCookie
+        : null;
+    gatewaySecret = hasGatewayProfile && resolvedGatewaySecret.isNotEmpty
+        ? resolvedGatewaySecret
+        : null;
+    gatewayLongToken = hasGatewayProfile && resolvedGatewayLongToken.isNotEmpty
+        ? resolvedGatewayLongToken
         : null;
     api.configure(
       baseUrl: activeUrl,
@@ -416,6 +434,8 @@ extension _AppAuthentication on AppState {
         fnosUsername: hasGatewayProfile ? fnosUsername.trim() : '',
         fnosPassword: hasGatewayProfile ? fnosPassword : '',
         gatewayCookie: hasGatewayProfile ? (this.gatewayCookie ?? '') : '',
+        gatewaySecret: hasGatewayProfile ? (gatewaySecret ?? '') : '',
+        gatewayLongToken: hasGatewayProfile ? (gatewayLongToken ?? '') : '',
         fnAccessCode: hasGatewayProfile ? resolvedAccessCode : '',
         gatewayCookieAt: hasGatewayProfile && this.gatewayCookie != null
             ? DateTime.now()
@@ -554,6 +574,8 @@ extension _AppAuthentication on AppState {
     await _clearPersistedSession();
     await _prefs?.remove('user');
     gatewayCookie = null;
+    gatewaySecret = null;
+    gatewayLongToken = null;
     await _prefs?.remove(AppState._gatewayReloginRequiredPrefsKey);
     await _preferences._cacheSettings(settings);
     _notifyIfActive();

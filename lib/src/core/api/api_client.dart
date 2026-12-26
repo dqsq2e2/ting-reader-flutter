@@ -249,6 +249,55 @@ class ApiClient {
         cancelToken: cancellation);
   }
 
+  /// Downloads a binary response (such as a SQLite database backup) without the
+  /// 8 MiB cover-art cap, preserving authentication and gateway recovery.
+  Future<Response<dynamic>> downloadBytes(
+    String path, {
+    Duration? receiveTimeout,
+    CancelToken? cancelToken,
+    ProgressCallback? onReceiveProgress,
+  }) {
+    return _send(
+      () => _dio.get<dynamic>(
+        path,
+        cancelToken: cancelToken,
+        onReceiveProgress: onReceiveProgress,
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: authHeaders,
+          receiveTimeout: receiveTimeout,
+        ),
+      ),
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<Response<dynamic>> uploadFormData(
+    String path, {
+    required FormData data,
+    CancelToken? cancelToken,
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
+    ProgressCallback? onSendProgress,
+  }) {
+    final idempotencyKey = _idempotencyKey();
+    return _send(
+      () => _dio.post<dynamic>(
+        path,
+        data: data.clone(),
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+        options: _authOptions(
+          idempotencyKey: idempotencyKey,
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
+          isMultipart: true,
+        ),
+      ),
+      cancelToken: cancelToken,
+    );
+  }
+
   Future<Response<dynamic>> post(
     String path, {
     Object? data,
@@ -271,6 +320,7 @@ class ApiClient {
         options: _authOptions(
           idempotencyKey: idempotencyKey,
           receiveTimeout: receiveTimeout,
+          isMultipart: data is FormData,
         ),
       ),
     );
@@ -602,12 +652,14 @@ class ApiClient {
 
   Options _authOptions({
     String? idempotencyKey,
+    Duration? sendTimeout,
     Duration? receiveTimeout,
+    bool isMultipart = false,
   }) {
     final cookieValue = _cookie;
     final tokenValue = _token;
     final headers = <String, dynamic>{
-      'Content-Type': 'application/json',
+      if (!isMultipart) 'Content-Type': 'application/json',
       'Accept-Language': _languageCode,
       ..._gatewayExtraHeaders,
       ..._clientHeaders,
@@ -621,6 +673,10 @@ class ApiClient {
     if (idempotencyKey != null) {
       headers['Idempotency-Key'] = idempotencyKey;
     }
-    return Options(headers: headers, receiveTimeout: receiveTimeout);
+    return Options(
+      headers: headers,
+      sendTimeout: sendTimeout,
+      receiveTimeout: receiveTimeout,
+    );
   }
 }

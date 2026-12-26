@@ -1070,4 +1070,71 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bookDetailLoading => 'Loading...';
+
+  @override
+  String get mineBackupTitle => 'Backup & Restore';
+
+  @override
+  String get mineBackupDescription =>
+      'Export database backups or restore from a backup file';
+
+  @override
+  String get mineBackupSubtitle =>
+      'Export accounts, libraries, metadata, and listening history, or restore from a previous backup snapshot';
+
+  @override
+  String get mineBackupExportDesc =>
+      'Create a full SQLite database snapshot and save it locally for safekeeping or migration.';
+
+  @override
+  String get mineBackupRestoreDesc =>
+      'Upload a backup exported from the same version. After validation, it will replace the database on next server restart.';
+
+  @override
+  String get mineBackupScopeTitle => 'Backup Scope & Migration Notes';
+
+  @override
+  String get mineBackupHint =>
+      'Backs up accounts, libraries, metadata, bookmarks and listening history. Keep this sensitive file private. Save audio, cover files and plugins separately. Keep storage paths unchanged and re-enter WebDAV passwords if needed.';
+
+  @override
+  String get mineBackupExport => 'Download Backup';
+
+  @override
+  String get mineBackupExportSuccess => 'Backup file saved.';
+
+  @override
+  String get mineBackupRestore => 'Restore from File';
+
+  @override
+  String get mineBackupRestoreDisabledHint =>
+      'A restore is already queued. Cancel it before uploading another backup.';
+
+  @override
+  String get mineCancelRestore => 'Cancel Pending Restore';
+
+  @override
+  String get mineRestoreConfirm =>
+      'Use only a trusted backup from the same version. On restart, all accounts, libraries and listening history will be replaced. A copy of the previous database will be saved alongside it. Continue?';
+
+  @override
+  String get mineRestorePendingTitle => 'Restore Pending Restart';
+
+  @override
+  String get mineRestorePending =>
+      'Backup verified. Restart the server, then sign in with an account from the backup.';
+
+  @override
+  String get mineRestoreCancelled => 'Pending restore cancelled.';
+
+  @override
+  String get mineBackupFailed =>
+      'Operation failed. Check the backup file and version.';
+
+  @override
+  String get mineBackupWorking => 'Working…';
+
+  @override
+  String get mineBackupUnsupportedServer =>
+      'This server version does not support database backup and restore yet. Please upgrade the server to 2.1.0 or later.';
 }

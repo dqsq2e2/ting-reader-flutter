@@ -197,6 +197,8 @@ class AppState extends ChangeNotifier {
   ServerProfileMode serverMode = ServerProfileMode.direct;
   String fnId = '';
   String? gatewayCookie;
+  String? gatewaySecret;
+  String? gatewayLongToken;
   bool needsGatewayLogin = false;
   bool gatewayStartupLoginAttempted = false;
   Map<String, dynamic> get settings => _preferences.settings;
@@ -391,6 +393,8 @@ class AppState extends ChangeNotifier {
   Future<bool> reprobeFnConnect() => _reprobeGateway();
   Future<void> switchFnConnectCandidate(FnConnectCandidate candidate) =>
       _switchGatewayCandidate(candidate);
+  Future<bool> ensureGatewayWebSessionCredentials() =>
+      _ensureGatewayWebSessionCredentials();
   Future<String?> recoverActiveUrl({CancelToken? cancelToken}) =>
       _recoverCurrentUrl(cancelToken: cancelToken);
 

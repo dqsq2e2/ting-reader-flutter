@@ -296,6 +296,9 @@ class FnConnectClient {
       final did = (deviceId != null && deviceId.trim().isNotEmpty)
           ? deviceId.trim()
           : generateDeviceId();
+      final keySeed = _randomBytes(16);
+      final keyBytes = _deriveAesKeyBytes(keySeed);
+      final ivBytes = _randomBytes(16);
       final envelope = buildLoginEnvelope(
         publicKeyPem: publicKeyPem,
         serverSalt: serverSalt,
@@ -303,6 +306,8 @@ class FnConnectClient {
         username: username,
         password: password,
         deviceId: did,
+        keySeed: keySeed,
+        ivBytes: ivBytes,
       );
       final loginResponse = await _awaitCancellable(
         connectedSocket.request(
@@ -318,13 +323,17 @@ class FnConnectClient {
         );
       }
       final token = loginResponse['token']?.toString().trim() ?? '';
-      final secret = loginResponse['secret']?.toString().trim() ?? '';
-      if (token.isNotEmpty && secret.isNotEmpty) {
+      final encryptedSecret = loginResponse['secret']?.toString().trim() ?? '';
+      if (token.isNotEmpty && encryptedSecret.isNotEmpty) {
         return FnConnectSession(
           token: token,
           relayHost: host,
-          secret: secret,
-          longToken: loginResponse['longToken']?.toString() ?? '',
+          secret: decryptLoginSecret(
+            encryptedSecret: encryptedSecret,
+            keyBytes: keyBytes,
+            ivBytes: ivBytes,
+          ),
+          longToken: loginResponse['longToken']?.toString().trim() ?? '',
         );
       }
 
@@ -344,6 +353,9 @@ class FnConnectClient {
           serverSalt: serverSalt,
           challenge: loginResponse,
           deviceId: did,
+          keySeed: keySeed,
+          keyBytes: keyBytes,
+          ivBytes: ivBytes,
           onTwofaRequired: onTwofaRequired,
           cancelToken: cancelToken,
         );
@@ -406,6 +418,9 @@ class FnConnectClient {
     required String serverSalt,
     required Map<String, dynamic> challenge,
     required String deviceId,
+    required Uint8List keySeed,
+    required Uint8List keyBytes,
+    required Uint8List ivBytes,
     Future<FnTwofaAnswer?> Function()? onTwofaRequired,
     CancelToken? cancelToken,
   }) async {
@@ -429,6 +444,8 @@ class FnConnectClient {
       code: code,
       trustDevice: answer.trustDevice,
       deviceId: deviceId,
+      keySeed: keySeed,
+      ivBytes: ivBytes,
     );
     // 服务器对 loginVerify 的应答可能是两条消息，且顺序不定：
     // 1. reqid 匹配的直接响应（首次勾选「信任本设备」注册新设备时，
@@ -460,8 +477,8 @@ class FnConnectClient {
       throw const FnConnectTwofaInvalidException();
     }
     final token = response['token']?.toString().trim() ?? '';
-    final secret = response['secret']?.toString().trim() ?? '';
-    if (token.isEmpty || secret.isEmpty) {
+    final encryptedSecret = response['secret']?.toString().trim() ?? '';
+    if (token.isEmpty || encryptedSecret.isEmpty) {
       throw const FnConnectProtocolException(
         'fnOS two-step verification did not return complete credentials',
       );
@@ -469,8 +486,12 @@ class FnConnectClient {
     return FnConnectSession(
       token: token,
       relayHost: relayHost,
-      secret: secret,
-      longToken: response['longToken']?.toString() ?? '',
+      secret: decryptLoginSecret(
+        encryptedSecret: encryptedSecret,
+        keyBytes: keyBytes,
+        ivBytes: ivBytes,
+      ),
+      longToken: response['longToken']?.toString().trim() ?? '',
     );
   }
 
@@ -488,6 +509,37 @@ class FnConnectClient {
     return result == 'succ' && token.isNotEmpty && secret.isNotEmpty;
   }
 
+  static Uint8List _deriveAesKeyBytes(Uint8List seed) {
+    final keyHex =
+        seed.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    return Uint8List.fromList(utf8.encode(keyHex));
+  }
+
+  /// 解密 `user.login` / `user.2fa.loginVerify` 返回的 `secret`。
+  ///
+  /// 飞牛网页端使用同一对 AES-256-CBC 密钥与 IV 解密响应中的 `secret`，
+  /// 并将解密后的原始字节以 Base64 写入 `localStorage['fnos-Secret']`，
+  /// 供 `/app-auth/*` 等页面通过 WebSocket 对 `user.authToken` 做 HMAC-SHA256 签名。
+  @visibleForTesting
+  static String decryptLoginSecret({
+    required String encryptedSecret,
+    required Uint8List keyBytes,
+    required Uint8List ivBytes,
+  }) {
+    final raw = encryptedSecret.trim();
+    if (raw.isEmpty) return '';
+    try {
+      final aes = Encrypter(AES(Key(keyBytes), mode: AESMode.cbc));
+      final decrypted = aes.decryptBytes(
+        Encrypted.fromBase64(raw),
+        iv: IV(ivBytes),
+      );
+      return decrypted.isEmpty ? '' : base64Encode(decrypted);
+    } catch (_) {
+      return '';
+    }
+  }
+
   @visibleForTesting
   Map<String, dynamic> buildLoginEnvelope({
     required String publicKeyPem,
@@ -500,9 +552,7 @@ class FnConnectClient {
     Uint8List? ivBytes,
   }) {
     final seed = keySeed ?? _randomBytes(16);
-    final keyHex =
-        seed.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
-    final keyBytes = Uint8List.fromList(utf8.encode(keyHex));
+    final keyBytes = _deriveAesKeyBytes(seed);
     final iv = ivBytes ?? _randomBytes(16);
     final payload = jsonEncode({
       'reqid': reqId,
@@ -555,9 +605,7 @@ class FnConnectClient {
     Uint8List? ivBytes,
   }) {
     final seed = keySeed ?? _randomBytes(16);
-    final keyHex =
-        seed.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
-    final keyBytes = Uint8List.fromList(utf8.encode(keyHex));
+    final keyBytes = _deriveAesKeyBytes(seed);
     final iv = ivBytes ?? _randomBytes(16);
     final payload = jsonEncode({
       'reqid': reqId,

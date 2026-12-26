@@ -1,5 +1,39 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:encrypt/encrypt.dart' as enc;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ting_reader_flutter/src/core/auth/fn_connect_client.dart';
+import 'package:ting_reader_flutter/src/core/models/models.dart';
+import 'package:ting_reader_flutter/src/core/state/app_state.dart';
 import 'package:ting_reader_flutter/src/features/admin/libraries/fnos_folder_auth_dialog.dart';
+
+class _FakeSecretFnConnectClient extends FnConnectClient {
+  int loginCalls = 0;
+
+  @override
+  Future<FnConnectSession> login({
+    required String relayHost,
+    required String username,
+    required String password,
+    String? accessCode,
+    String? deviceId,
+    Future<FnTwofaAnswer?> Function()? onTwofaRequired,
+    bool ignoreSsl = true,
+    CancelToken? cancelToken,
+  }) async {
+    loginCalls++;
+    return FnConnectSession(
+      token: 'fresh-fnos-token',
+      relayHost: relayHost,
+      secret: 'ZGVjcnlwdGVkLXNlY3JldA==',
+      longToken: 'fresh-long-token',
+    );
+  }
+}
 
 void main() {
   test('only native fnOS unified gateway URLs enable folder authorization', () {
@@ -127,5 +161,119 @@ void main() {
       expectedState: 'abc',
     );
     expect(unrelated, isNull);
+  });
+
+  test('decrypts fnOS login secret with matching AES-256-CBC key and IV', () {
+    final keySeed = Uint8List.fromList(List<int>.generate(16, (i) => i + 1));
+    final keyHex =
+        keySeed.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final keyBytes = Uint8List.fromList(utf8.encode(keyHex));
+    final ivBytes = Uint8List.fromList(List<int>.generate(16, (i) => 200 - i));
+    final rawSecretBytes = Uint8List.fromList(
+      utf8.encode('0123456789abcdef-hmac-key'),
+    );
+
+    final aes = enc.Encrypter(
+      enc.AES(enc.Key(keyBytes), mode: enc.AESMode.cbc),
+    );
+    final encrypted = aes.encryptBytes(rawSecretBytes, iv: enc.IV(ivBytes));
+
+    expect(
+      FnConnectClient.decryptLoginSecret(
+        encryptedSecret: encrypted.base64,
+        keyBytes: keyBytes,
+        ivBytes: ivBytes,
+      ),
+      base64Encode(rawSecretBytes),
+    );
+    expect(
+      FnConnectClient.decryptLoginSecret(
+        encryptedSecret: 'not-valid-ciphertext',
+        keyBytes: keyBytes,
+        ivBytes: ivBytes,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('builds same-origin bootstrap URL and WebView session injection script',
+      () {
+    final authUri = Uri.parse(
+      'https://demo.fnos.net/app-auth/authorize-shared-file'
+      '?appName=ting-reader&path=%2Fvol1%2F1000%2Fbooks',
+    );
+    final bootstrapUri = FnosFolderAuthHelper.buildBootstrapUri(
+      authUri,
+      state: 'abc123',
+    );
+    expect(
+      bootstrapUri.toString(),
+      'https://demo.fnos.net/robots.txt?_tr_auth=abc123',
+    );
+    expect(FnosFolderAuthHelper.isBootstrapUri(bootstrapUri), isTrue);
+    expect(FnosFolderAuthHelper.isBootstrapUri(authUri), isFalse);
+
+    final script = FnosFolderAuthHelper.buildSessionBootstrapScript(
+      targetUri: authUri,
+      token: 'abc+123/==',
+      secret: 'c2VjcmV0',
+      longToken: 'long-tok',
+      isRelay: true,
+      accessCode: 'safe-code',
+    );
+    expect(script, contains("window.localStorage.setItem('fnos-Secret'"));
+    expect(script, contains("window.localStorage.setItem('os-keep-login'"));
+    expect(script, contains("'ost=' + token"));
+    expect(script, contains("'osrt=' + longToken"));
+    expect(script, contains("'fnos-token=' + token"));
+    expect(script, contains("'fnos-long-token=' + longToken"));
+    expect(script, contains("'mode=relay; path=/'"));
+    expect(script, contains('/access_code_verify'));
+    expect(script, contains(base64.encode(utf8.encode('safe-code'))));
+    expect(script, contains(jsonEncode(authUri.toString())));
+  });
+
+  test('ensureGatewayWebSessionCredentials refreshes missing fnos-Secret once',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+
+    final client = _FakeSecretFnConnectClient();
+    final state = AppState(fnConnect: client)
+      ..serverMode = ServerProfileMode.fnosGateway
+      ..fnId = 'demo.fnos.net'
+      ..serverUrl = 'https://demo.fnos.net'
+      ..activeUrl = 'https://demo.fnos.net/app/ting-reader'
+      ..token = 'tr-token'
+      ..user = const User(id: '1', username: 'admin', role: 'admin')
+      ..gatewayCookie = 'fnos-token=old-token; mode=relay'
+      ..savedServers = const [
+        SavedServerProfile(
+          serverUrl: 'https://demo.fnos.net',
+          activeUrl: 'https://demo.fnos.net/app/ting-reader',
+          username: 'admin',
+          password: 'tr-password',
+          label: 'admin',
+          mode: ServerProfileMode.fnosGateway,
+          fnId: 'demo.fnos.net',
+          fnosUsername: 'fn-admin',
+          fnosPassword: 'fn-password',
+          gatewayCookie: 'fnos-token=old-token; mode=relay',
+        ),
+      ];
+    addTearDown(state.dispose);
+
+    final first = await state.ensureGatewayWebSessionCredentials();
+    expect(first, isTrue);
+    expect(client.loginCalls, 1);
+    expect(state.gatewaySecret, 'ZGVjcnlwdGVkLXNlY3JldA==');
+    expect(state.gatewayLongToken, 'fresh-long-token');
+    expect(state.gatewayCookie, 'fnos-token=fresh-fnos-token; mode=relay');
+
+    // Second invocation reuses persisted secret without hitting fnConnect again.
+    final second = await state.ensureGatewayWebSessionCredentials();
+    expect(second, isTrue);
+    expect(client.loginCalls, 1);
   });
 }

@@ -20,6 +20,8 @@ class SavedServerProfile {
     this.fnosUsername = '',
     this.fnosPassword = '',
     this.gatewayCookie = '',
+    this.gatewaySecret = '',
+    this.gatewayLongToken = '',
     this.fnAccessCode = '',
     this.gatewayCookieAt,
     this.lastLoginAt,
@@ -36,6 +38,8 @@ class SavedServerProfile {
   final String fnosUsername;
   final String fnosPassword;
   final String gatewayCookie;
+  final String gatewaySecret;
+  final String gatewayLongToken;
 
   /// 飞牛「访问码」（服务器未开启时为空）。随配置文件保存，
   /// 供静默重登与后续所有网关请求注入 `x-access-code` 头。
@@ -64,6 +68,8 @@ class SavedServerProfile {
       fnosUsername: json['fnos_username']?.toString() ?? '',
       fnosPassword: json['fnos_password']?.toString() ?? '',
       gatewayCookie: json['gateway_cookie']?.toString() ?? '',
+      gatewaySecret: json['gateway_secret']?.toString() ?? '',
+      gatewayLongToken: json['gateway_long_token']?.toString() ?? '',
       fnAccessCode: json['fn_access_code']?.toString() ?? '',
       gatewayCookieAt:
           DateTime.tryParse(json['gateway_cookie_at']?.toString() ?? ''),
@@ -83,6 +89,8 @@ class SavedServerProfile {
     String? fnosUsername,
     String? fnosPassword,
     String? gatewayCookie,
+    String? gatewaySecret,
+    String? gatewayLongToken,
     String? fnAccessCode,
     DateTime? gatewayCookieAt,
     DateTime? lastLoginAt,
@@ -99,6 +107,8 @@ class SavedServerProfile {
       fnosUsername: fnosUsername ?? this.fnosUsername,
       fnosPassword: fnosPassword ?? this.fnosPassword,
       gatewayCookie: gatewayCookie ?? this.gatewayCookie,
+      gatewaySecret: gatewaySecret ?? this.gatewaySecret,
+      gatewayLongToken: gatewayLongToken ?? this.gatewayLongToken,
       fnAccessCode: fnAccessCode ?? this.fnAccessCode,
       gatewayCookieAt: gatewayCookieAt ?? this.gatewayCookieAt,
       lastLoginAt: lastLoginAt ?? this.lastLoginAt,
@@ -119,6 +129,10 @@ class SavedServerProfile {
           'fnos_password': fnosPassword,
         if (includeSecrets && gatewayCookie.isNotEmpty)
           'gateway_cookie': gatewayCookie,
+        if (includeSecrets && gatewaySecret.isNotEmpty)
+          'gateway_secret': gatewaySecret,
+        if (includeSecrets && gatewayLongToken.isNotEmpty)
+          'gateway_long_token': gatewayLongToken,
         if (includeSecrets && fnAccessCode.isNotEmpty)
           'fn_access_code': fnAccessCode,
         if (gatewayCookieAt case final time?)

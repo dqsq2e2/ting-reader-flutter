@@ -2011,6 +2011,120 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在加载...'**
   String get bookDetailLoading;
+
+  /// No description provided for @mineBackupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份与恢复'**
+  String get mineBackupTitle;
+
+  /// No description provided for @mineBackupDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出数据库备份或从本地备份文件恢复'**
+  String get mineBackupDescription;
+
+  /// No description provided for @mineBackupSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出账号、书库、元数据与收听记录，或在迁移与回滚时从备份文件恢复'**
+  String get mineBackupSubtitle;
+
+  /// No description provided for @mineBackupExportDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成完整的 SQLite 数据库快照并保存到本地设备，用于日常备份或迁移。'**
+  String get mineBackupExportDesc;
+
+  /// No description provided for @mineBackupRestoreDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'上传此前由同版本导出的备份文件，校验通过后将在下次重启服务时自动替换数据库。'**
+  String get mineBackupRestoreDesc;
+
+  /// No description provided for @mineBackupScopeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份范围与迁移说明'**
+  String get mineBackupScopeTitle;
+
+  /// No description provided for @mineBackupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份包含账号、书库、书籍信息、书签和收听记录。文件含敏感数据，请妥善保存。音频、封面文件和插件请另行备份。迁移时保持原存储路径，必要时重新填写 WebDAV 密码。'**
+  String get mineBackupHint;
+
+  /// No description provided for @mineBackupExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载备份'**
+  String get mineBackupExport;
+
+  /// No description provided for @mineBackupExportSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份文件已保存。'**
+  String get mineBackupExportSuccess;
+
+  /// No description provided for @mineBackupRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'从文件恢复'**
+  String get mineBackupRestore;
+
+  /// No description provided for @mineBackupRestoreDisabledHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有待恢复任务，如需更换备份文件请先取消当前任务。'**
+  String get mineBackupRestoreDisabledHint;
+
+  /// No description provided for @mineCancelRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消待恢复任务'**
+  String get mineCancelRestore;
+
+  /// No description provided for @mineRestoreConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅使用自己导出的同版本备份。下次启动服务时将覆盖所有账号、书库和收听记录，并在数据库旁保留恢复前的副本。确认恢复？'**
+  String get mineRestoreConfirm;
+
+  /// No description provided for @mineRestorePendingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'存在待执行的恢复任务'**
+  String get mineRestorePendingTitle;
+
+  /// No description provided for @mineRestorePending.
+  ///
+  /// In zh, this message translates to:
+  /// **'校验通过。请重启服务完成恢复，再使用备份中的账号登录。'**
+  String get mineRestorePending;
+
+  /// No description provided for @mineRestoreCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消待恢复任务。'**
+  String get mineRestoreCancelled;
+
+  /// No description provided for @mineBackupFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请检查备份文件和版本。'**
+  String get mineBackupFailed;
+
+  /// No description provided for @mineBackupWorking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在处理，请稍候…'**
+  String get mineBackupWorking;
+
+  /// No description provided for @mineBackupUnsupportedServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前服务端版本暂不支持数据库备份与恢复，请先升级服务端至 2.1.0 及以上。'**
+  String get mineBackupUnsupportedServer;
 }
 
 class _AppLocalizationsDelegate

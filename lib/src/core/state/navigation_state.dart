@@ -14,6 +14,7 @@ enum AppDestination {
   fnConnect,
   notifications,
   statistics,
+  backup,
   downloads,
   about,
   libraries,
@@ -127,6 +128,7 @@ class ShellNavigation {
         AppDestination.fnConnect ||
         AppDestination.notifications ||
         AppDestination.statistics ||
+        AppDestination.backup ||
         AppDestination.about =>
           AppDestination.mine,
         _ => AppDestination.home,
@@ -152,6 +154,7 @@ bool isMineDestination(AppDestination destination) => switch (destination) {
       AppDestination.fnConnect ||
       AppDestination.notifications ||
       AppDestination.statistics ||
+      AppDestination.backup ||
       AppDestination.downloads ||
       AppDestination.about =>
         true,
@@ -163,6 +166,7 @@ bool hidesMiniPlayer(AppDestination destination) => switch (destination) {
       AppDestination.fnConnect ||
       AppDestination.notifications ||
       AppDestination.statistics ||
+      AppDestination.backup ||
       AppDestination.about ||
       AppDestination.libraries ||
       AppDestination.plugins ||

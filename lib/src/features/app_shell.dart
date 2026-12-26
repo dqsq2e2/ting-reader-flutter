@@ -477,9 +477,13 @@ class _AppShellState extends State<AppShell> {
             for (final destination in _primaryDestinations)
               ExcludeFocus(
                 excluding: !primary || _destination != destination,
-                child: TickerMode(
-                  enabled: primary && _destination == destination,
-                  child: _primaryPages[destination] ?? const SizedBox.shrink(),
+                child: ExcludeSemantics(
+                  excluding: !primary || _destination != destination,
+                  child: TickerMode(
+                    enabled: primary && _destination == destination,
+                    child:
+                        _primaryPages[destination] ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
           ],
@@ -556,6 +560,7 @@ class _AppShellState extends State<AppShell> {
           openFnConnect: () => _go(AppDestination.fnConnect),
           openNotifications: () => _go(AppDestination.notifications),
           openStatistics: () => _go(AppDestination.statistics),
+          openBackup: () => _go(AppDestination.backup),
           openAbout: _openAbout,
           openBook: _openBook,
         );
@@ -583,6 +588,8 @@ class _AppShellState extends State<AppShell> {
         return NotificationSettingsPage(onBack: () => _go(AppDestination.mine));
       case AppDestination.statistics:
         return AdminStatisticsPage(onBack: () => _go(AppDestination.mine));
+      case AppDestination.backup:
+        return LibraryBackupPage(onBack: () => _go(AppDestination.mine));
       case AppDestination.downloads:
         return DownloadsPage(onBack: () => _go(AppDestination.mine));
       case AppDestination.about:

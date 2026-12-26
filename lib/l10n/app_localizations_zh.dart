@@ -1033,4 +1033,64 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get bookDetailLoading => '正在加载...';
+
+  @override
+  String get mineBackupTitle => '备份与恢复';
+
+  @override
+  String get mineBackupDescription => '导出数据库备份或从本地备份文件恢复';
+
+  @override
+  String get mineBackupSubtitle => '导出账号、书库、元数据与收听记录，或在迁移与回滚时从备份文件恢复';
+
+  @override
+  String get mineBackupExportDesc => '生成完整的 SQLite 数据库快照并保存到本地设备，用于日常备份或迁移。';
+
+  @override
+  String get mineBackupRestoreDesc => '上传此前由同版本导出的备份文件，校验通过后将在下次重启服务时自动替换数据库。';
+
+  @override
+  String get mineBackupScopeTitle => '备份范围与迁移说明';
+
+  @override
+  String get mineBackupHint =>
+      '备份包含账号、书库、书籍信息、书签和收听记录。文件含敏感数据，请妥善保存。音频、封面文件和插件请另行备份。迁移时保持原存储路径，必要时重新填写 WebDAV 密码。';
+
+  @override
+  String get mineBackupExport => '下载备份';
+
+  @override
+  String get mineBackupExportSuccess => '备份文件已保存。';
+
+  @override
+  String get mineBackupRestore => '从文件恢复';
+
+  @override
+  String get mineBackupRestoreDisabledHint => '已有待恢复任务，如需更换备份文件请先取消当前任务。';
+
+  @override
+  String get mineCancelRestore => '取消待恢复任务';
+
+  @override
+  String get mineRestoreConfirm =>
+      '仅使用自己导出的同版本备份。下次启动服务时将覆盖所有账号、书库和收听记录，并在数据库旁保留恢复前的副本。确认恢复？';
+
+  @override
+  String get mineRestorePendingTitle => '存在待执行的恢复任务';
+
+  @override
+  String get mineRestorePending => '校验通过。请重启服务完成恢复，再使用备份中的账号登录。';
+
+  @override
+  String get mineRestoreCancelled => '已取消待恢复任务。';
+
+  @override
+  String get mineBackupFailed => '操作失败，请检查备份文件和版本。';
+
+  @override
+  String get mineBackupWorking => '正在处理，请稍候…';
+
+  @override
+  String get mineBackupUnsupportedServer =>
+      '当前服务端版本暂不支持数据库备份与恢复，请先升级服务端至 2.1.0 及以上。';
 }

@@ -13,6 +13,7 @@ import '../../shared/fnos_logo.dart';
 
 export 'statistics_pages.dart';
 export 'notification_pages.dart';
+export 'backup_page.dart';
 
 class MyPage extends StatefulWidget {
   const MyPage({
@@ -25,6 +26,7 @@ class MyPage extends StatefulWidget {
     required this.openFnConnect,
     required this.openNotifications,
     required this.openStatistics,
+    required this.openBackup,
     required this.openAbout,
     required this.openBook,
   });
@@ -37,6 +39,7 @@ class MyPage extends StatefulWidget {
   final VoidCallback openFnConnect;
   final VoidCallback openNotifications;
   final VoidCallback openStatistics;
+  final VoidCallback openBackup;
   final ValueChanged<String?> openAbout;
   final ValueChanged<String> openBook;
 
@@ -308,6 +311,15 @@ class _MyPageState extends State<MyPage> {
                           color: Colors.purple.shade600,
                           backgroundColor: Colors.purple.shade50,
                           onTap: widget.openStatistics,
+                        ),
+                      if (appState.isAdmin)
+                        _EntryRow(
+                          icon: Icons.backup_rounded,
+                          title: l10n.mineBackupTitle,
+                          description: l10n.mineBackupDescription,
+                          color: Colors.teal.shade600,
+                          backgroundColor: Colors.teal.shade50,
+                          onTap: widget.openBackup,
                         ),
                     ],
                   ),

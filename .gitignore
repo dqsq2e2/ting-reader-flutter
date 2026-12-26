@@ -78,6 +78,7 @@ test/*
 !test/cross_subnet_lan_preference_test.dart
 !test/home_progressive_test.dart
 !test/fnos_folder_auth_test.dart
+!test/backup_page_test.dart
 preview_screenshots/
 real_compare_screenshots/
 web_compare_screenshots/
