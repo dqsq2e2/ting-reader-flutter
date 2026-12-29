@@ -77,6 +77,19 @@ android {
         }
     }
 
+    def isReleaseBuild = gradle.startParameter.taskNames.any {
+        it.toLowerCase().contains('release')
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            if (isReleaseBuild) {
+                excludes += ['**/x86/**', '**/x86_64/**']
+            }
+        }
+    }
+
     buildTypes {
         release {
             signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
