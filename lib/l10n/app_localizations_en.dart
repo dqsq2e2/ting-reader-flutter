@@ -375,7 +375,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authBothAddressHint =>
-      'You can fill both addresses; LAN is preferred while on the local network.';
+      'You can fill both addresses; both are probed concurrently and LAN is preferred whenever reachable.';
 
   @override
   String get authOneAddressHint => 'Enter at least one address.';

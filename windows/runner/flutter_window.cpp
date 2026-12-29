@@ -170,6 +170,21 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
 
+  audio_pcm_decoder_ = std::make_unique<AudioPcmDecoder>(window);
+  audio_decoder_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "ting_reader/audio_decoder",
+          &flutter::StandardMethodCodec::GetInstance());
+  audio_decoder_channel_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        if (audio_pcm_decoder_) {
+          audio_pcm_decoder_->HandleMethodCall(call, std::move(result));
+        } else {
+          result->Error("disposed", "Audio decoder unavailable");
+        }
+      });
+
   tray_ = std::make_unique<TrayIcon>(
       window, [this]() { RestoreFromTray(); },
       [this]() {
@@ -192,6 +207,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (audio_pcm_decoder_) {
+    audio_pcm_decoder_->Shutdown();
+  }
+  audio_decoder_channel_.reset();
+  audio_pcm_decoder_.reset();
   tray_.reset();
   window_channel_.reset();
   if (flutter_controller_) {
@@ -205,6 +225,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == kAudioDecodeCompleteMessage && audio_pcm_decoder_) {
+    audio_pcm_decoder_->DrainCompletedTasks();
+    return 0;
+  }
   if (tray_ && tray_->HandleMessage(message, lparam)) {
     return 0;
   }

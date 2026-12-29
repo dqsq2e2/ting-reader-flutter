@@ -31,8 +31,6 @@ extension _AppStartup on AppState {
       final storedActiveUrl = prefs.getString('active_url');
       serverUrl = storedServerUrl ?? serverUrl;
       localServerUrl = storedLocalServerUrl ?? localServerUrl;
-      preferLocalServer =
-          prefs.getBool(AppState._preferLocalServerPrefsKey) ?? false;
       activeUrl = storedActiveUrl ??
           (localServerUrl.isNotEmpty ? localServerUrl : serverUrl);
       serverMode = _serverProfileModeFromPrefs();
@@ -235,8 +233,6 @@ extension _AppStartup on AppState {
       ]);
       serverUrl = storedServerUrl ?? serverUrl;
       localServerUrl = storedLocalServerUrl ?? localServerUrl;
-      preferLocalServer =
-          prefs.getBool(AppState._preferLocalServerPrefsKey) ?? false;
       activeUrl = storedActiveUrl ??
           (localServerUrl.isNotEmpty ? localServerUrl : serverUrl);
       serverMode = _serverProfileModeFromPrefs();

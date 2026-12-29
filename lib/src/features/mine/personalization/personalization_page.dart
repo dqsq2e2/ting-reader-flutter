@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/api/api_error.dart';
+import '../../../core/captions/caption_models.dart';
 import '../../../core/models/models.dart';
+import '../../../core/state/caption_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/home_layout.dart';
 import '../../../core/utils/application_time_zone.dart';
@@ -21,10 +24,12 @@ class PersonalizationPage extends StatefulWidget {
     super.key,
     this.openDownloads,
     this.onBack,
+    this.focusAiSubtitlesToken = 0,
   });
 
   final VoidCallback? openDownloads;
   final VoidCallback? onBack;
+  final int focusAiSubtitlesToken;
 
   @override
   State<PersonalizationPage> createState() => _PersonalizationPageState();
@@ -32,10 +37,14 @@ class PersonalizationPage extends StatefulWidget {
 
 class _PersonalizationPageState extends State<PersonalizationPage> {
   final _widgetCssController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _aiSubtitleSectionKey = GlobalKey();
+  int _handledAiScrollToken = 0;
 
   bool _loading = true;
   bool _saving = false;
   bool _saved = false;
+  Timer? _savedTimer;
   final Map<String, dynamic> _pendingSettingsPatch = {};
 
   String _theme = 'system';
@@ -62,9 +71,62 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
   }
 
   @override
+  void didUpdateWidget(covariant PersonalizationPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusAiSubtitlesToken != oldWidget.focusAiSubtitlesToken &&
+        widget.focusAiSubtitlesToken > 0 &&
+        !_loading) {
+      _scheduleScrollToAiSubtitles();
+    }
+  }
+
+  @override
   void dispose() {
+    _savedTimer?.cancel();
+    _scrollController.dispose();
     _widgetCssController.dispose();
     super.dispose();
+  }
+
+  void _scheduleScrollToAiSubtitles() {
+    if (widget.focusAiSubtitlesToken <= _handledAiScrollToken) return;
+    _handledAiScrollToken = widget.focusAiSubtitlesToken;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _aiSubtitleSectionKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.12,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        );
+        return;
+      }
+      if (!_scrollController.hasClients) return;
+      _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final mountedCtx = _aiSubtitleSectionKey.currentContext;
+        if (mountedCtx != null) {
+          Scrollable.ensureVisible(
+            mountedCtx,
+            alignment: 0.12,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    });
+  }
+
+  void _markSaved() {
+    if (!mounted) return;
+    _savedTimer?.cancel();
+    setState(() => _saved = true);
+    _savedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _saved = false);
+    });
   }
 
   Future<void> _load() async {
@@ -75,7 +137,12 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
       _applySettings(appState.settings);
       _applicationTimeZone = appState.applicationTimeZone;
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        if (widget.focusAiSubtitlesToken > 0) {
+          _scheduleScrollToAiSubtitles();
+        }
+      }
     }
   }
 
@@ -164,10 +231,7 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
         await playerState.setIgnoreAudioFocus(_ignoreAudioFocus);
       }
       if (!mounted) return;
-      setState(() => _saved = true);
-      Future<void>.delayed(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _saved = false);
-      });
+      _markSaved();
     } catch (error) {
       if (!mounted) return;
       _applySettings(appState.settings);
@@ -204,15 +268,33 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
       _applySettings(appState.settings);
       await playerState.setIgnoreAudioFocus(_ignoreAudioFocus);
       if (!mounted) return;
-      setState(() => _saved = true);
-      Future<void>.delayed(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _saved = false);
-      });
+      _markSaved();
     } catch (error) {
       if (!mounted) return;
       _showSnack(context.l10n.commonSaveFailed(ApiError.messageFor(error)));
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _saveDesktopCloseBehavior(String value) async {
+    setState(() {
+      _desktopCloseBehavior = value;
+      _saved = false;
+    });
+    final appState = AppScope.appOf(context);
+    try {
+      await appState.updateLocalSettings({
+        'desktop_close_behavior': value,
+      });
+      _applySettings(appState.settings);
+      if (!mounted) return;
+      _markSaved();
+    } catch (error) {
+      if (!mounted) return;
+      _applySettings(appState.settings);
+      setState(() {});
+      _showSnack(context.l10n.commonSaveFailed(ApiError.messageFor(error)));
     }
   }
 
@@ -228,13 +310,8 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
       final appState = AppScope.appOf(context);
       await appState.updateApplicationTimeZone(value);
       if (!mounted) return;
-      setState(() {
-        _applicationTimeZone = appState.applicationTimeZone;
-        _saved = true;
-      });
-      Future<void>.delayed(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _saved = false);
-      });
+      _applicationTimeZone = appState.applicationTimeZone;
+      _markSaved();
     } catch (error) {
       if (mounted) {
         _showSnack(context.l10n.commonSaveFailed(ApiError.messageFor(error)));
@@ -246,6 +323,7 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
 
   void _showSnack(String text) {
     final messenger = ScaffoldMessenger.of(context);
+    final compact = MediaQuery.sizeOf(context).width < 520;
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
@@ -257,7 +335,11 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.slate900,
         duration: const Duration(seconds: 2),
-        margin: const EdgeInsets.only(left: 96, right: 96, bottom: 24),
+        margin: EdgeInsets.only(
+          left: compact ? 20 : 96,
+          right: compact ? 20 : 96,
+          bottom: 24,
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
@@ -314,6 +396,7 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
     return Stack(
       children: [
         PageListView(
+          controller: _scrollController,
           children: [
             if (onBackValue != null) ...[
               AppBackButton(onPressed: onBackValue),
@@ -363,32 +446,6 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
                 setState(() => _pluginToolMenuEnabled = value);
                 _saveSettings({'plugin_tool_menu_enabled': value});
               },
-            ),
-            const SizedBox(height: 24),
-            _SettingsSection(
-              icon: Icons.router_rounded,
-              iconColor: Colors.teal,
-              title: context.localeText('网络连接', 'Network Connection'),
-              child: _ToggleSettingRow(
-                title: context.localeText(
-                  '内网可达时优先（支持跨网段 / VPN）',
-                  'Prefer LAN when reachable (cross-subnet / VPN)',
-                ),
-                subtitle: context.localeText(
-                  '同时配置内网与广域网地址时，即使不在同一子网也先短时探测内网，失败后自动回退广域网',
-                  'When both LAN and WAN addresses are configured, briefly probe LAN even across subnets before falling back to WAN',
-                ),
-                value: appState.preferLocalServer,
-                onChanged: (value) async {
-                  await appState.setPreferLocalServer(value);
-                  if (mounted) {
-                    setState(() => _saved = true);
-                    Future<void>.delayed(const Duration(seconds: 2), () {
-                      if (mounted) setState(() => _saved = false);
-                    });
-                  }
-                },
-              ),
             ),
             const SizedBox(height: 24),
             _LanguageSection(
@@ -442,14 +499,22 @@ class _PersonalizationPageState extends State<PersonalizationPage> {
                 _saveAudioFocusSettings(ignoreAudioFocus: value);
               },
             ),
+            if (AppScope.maybeCaptionOf(context) != null &&
+                AppScope.maybeCaptionOf(context)!.isSupportedPlatform) ...[
+              const SizedBox(height: 24),
+              KeyedSubtree(
+                key: _aiSubtitleSectionKey,
+                child: _AiSubtitleSection(
+                  captionState: AppScope.maybeCaptionOf(context)!,
+                  onMessage: _showSnack,
+                ),
+              ),
+            ],
             if (platform == TargetPlatform.windows) ...[
               const SizedBox(height: 24),
               _DesktopSection(
                 closeBehavior: _desktopCloseBehavior,
-                onCloseBehavior: (value) {
-                  setState(() => _desktopCloseBehavior = value);
-                  _saveSettings({'desktop_close_behavior': value});
-                },
+                onCloseBehavior: _saveDesktopCloseBehavior,
               ),
             ],
             if (appState.isAdmin && !isMobilePlatform) ...[

@@ -117,6 +117,7 @@ class _AppShellState extends State<AppShell> {
   ];
   final Map<AppDestination, Widget> _primaryPages = {};
   String? _pageIdentity;
+  int _personalizationAiScrollToken = 0;
   AppDestination get _destination => _navigation.destination;
   AppDestination get _searchOrigin => _navigation.searchOrigin;
   String? get _bookId => _navigation.bookId;
@@ -257,6 +258,12 @@ class _AppShellState extends State<AppShell> {
       _navigate(() => _navigation.openPluginPage(extension));
   void _openAbout(String? version) =>
       _navigate(() => _navigation.openAbout(version));
+
+  void _openAiSubtitleSettings() {
+    AppScope.playerOf(context, listen: false).setExpanded(false);
+    _personalizationAiScrollToken++;
+    _go(AppDestination.personalization);
+  }
 
   void _openMobileAdminDrawer() {
     setState(() => _mobileAdminDrawerOpen = true);
@@ -440,7 +447,11 @@ class _AppShellState extends State<AppShell> {
                           ),
                         ),
                       if (player.isExpanded)
-                        const Positioned.fill(child: ExpandedPlayerOverlay()),
+                        Positioned.fill(
+                          child: ExpandedPlayerOverlay(
+                            onOpenAiSettings: _openAiSubtitleSettings,
+                          ),
+                        ),
                     ],
                   );
                 },
@@ -581,6 +592,7 @@ class _AppShellState extends State<AppShell> {
         return PersonalizationPage(
           openDownloads: () => _go(AppDestination.downloads),
           onBack: () => _go(AppDestination.mine),
+          focusAiSubtitlesToken: _personalizationAiScrollToken,
         );
       case AppDestination.fnConnect:
         return FnConnectPage(onBack: () => _go(AppDestination.mine));

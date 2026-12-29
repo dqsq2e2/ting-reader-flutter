@@ -38,6 +38,13 @@ class _AppPreferences {
     'resume_after_interruption',
     'sidebar_collapsed',
     'player_volume',
+    'desktop_close_behavior',
+    'caption_enabled',
+    'caption_speaker_turns',
+    'caption_model_pack',
+    'caption_recognition_language',
+    'caption_model_mirror',
+    'caption_download_source',
   };
   static const _obsoleteLocalSettingKeys = <String>{
     'resume_after_interruption',
@@ -165,11 +172,32 @@ class _AppPreferences {
       data: patch,
       cancelToken: cancelToken,
     );
+    // If any remotely updated key previously lived in local_app_settings from
+    // an older client build, drop the stale local copy so it cannot shadow
+    // the fresh server response on _applyLocalSettings().
+    await _pruneRemoteKeysFromLocal(patch.keys);
     settings = asMap(res.data);
     _applyLocalSettings();
     await _applyLanguageFromSettings();
     await _cacheSettings(settings);
     _onChanged();
+  }
+
+  Future<void> _pruneRemoteKeysFromLocal(Iterable<String> remoteKeys) async {
+    final local = _readLocalSettings();
+    if (local.isEmpty) return;
+    var dirty = false;
+    final nested = asMap(local['settings_json']);
+    for (final key in remoteKeys) {
+      if (_localOnlySettingKeys.contains(key)) continue;
+      if (local.remove(key) != null) dirty = true;
+      if (nested.remove(key) != null) dirty = true;
+    }
+    if (!dirty) return;
+    if (local.containsKey('settings_json')) {
+      local['settings_json'] = nested;
+    }
+    await _prefs?.setString(_localSettingsPrefsKey, jsonEncode(local));
   }
 
   Future<void> updateLocalSettings(Map<String, dynamic> patch) async {

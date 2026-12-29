@@ -446,7 +446,9 @@ void main() {
     addTearDown(app.dispose);
     addTearDown(player.dispose);
     await _pump(tester, app, player, const ExpandedPlayerOverlay());
-    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip Intro / Outro'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(TextField).first);
     tester.view.viewInsets = const FakeViewPadding(bottom: 350);

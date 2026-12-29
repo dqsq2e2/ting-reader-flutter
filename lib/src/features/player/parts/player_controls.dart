@@ -342,6 +342,7 @@ class _QuickActionButton extends StatelessWidget {
     this.onTap,
     this.onTapWithContext,
     this.active = false,
+    this.activeColor,
   }) : assert(onTap != null || onTapWithContext != null);
 
   final IconData icon;
@@ -349,10 +350,11 @@ class _QuickActionButton extends StatelessWidget {
   final VoidCallback? onTap;
   final Future<void> Function(BuildContext context)? onTapWithContext;
   final bool active;
+  final Color? activeColor;
 
   @override
   Widget build(BuildContext context) {
-    const activeColor = AppColors.primary600;
+    final resolvedActiveColor = activeColor ?? AppColors.primary600;
     return InkWell(
       onTap: () {
         final handler = onTapWithContext;
@@ -375,7 +377,7 @@ class _QuickActionButton extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 19,
-                  color: active ? activeColor : context.mutedText,
+                  color: active ? resolvedActiveColor : context.mutedText,
                 ),
               ),
             ),
@@ -387,7 +389,7 @@ class _QuickActionButton extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: active ? activeColor : context.tertiaryText,
+                color: active ? resolvedActiveColor : context.tertiaryText,
               ),
             ),
           ],

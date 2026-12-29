@@ -13,6 +13,7 @@ import 'src/features/player/desktop_window_host.dart';
 import 'src/features/player/mini_player.dart';
 import 'src/features/login_page.dart';
 import 'src/core/state/app_state.dart';
+import 'src/core/state/caption_state.dart';
 import 'src/core/state/download_state.dart';
 import 'src/core/state/player_state.dart';
 import 'src/core/theme/app_theme.dart';
@@ -31,6 +32,7 @@ Future<void> main() async {
   final appState = AppState();
   final downloadState = DownloadState(appState);
   final playerState = PlayerState(appState, downloadState);
+  final captionState = CaptionState(appState, downloadState, playerState);
   final smtcService = WindowsSmtcService(playerState);
   unawaited(smtcService.start());
   await DesktopWindow.instance.initialize(appState);
@@ -47,6 +49,7 @@ Future<void> main() async {
       appState: appState,
       downloadState: downloadState,
       playerState: playerState,
+      captionState: captionState,
       child: const TingReaderApp(),
     ),
   );
@@ -183,6 +186,7 @@ class _StartupGateState extends State<StartupGate> {
     final appState = AppScope.appOf(context);
     final downloadState = AppScope.downloadOf(context);
     final playerState = AppScope.playerOf(context);
+    final captionState = AppScope.maybeCaptionOf(context, listen: false);
     try {
       await appState.initialize(isCancelled: () => _cancelled);
       if (_cancelled) return;
@@ -191,6 +195,13 @@ class _StartupGateState extends State<StartupGate> {
         await downloadState.initialize();
       } catch (_) {
         // Downloads are recoverable local state; keep the app bootable.
+      }
+      if (captionState != null) {
+        try {
+          await captionState.initialize();
+        } catch (_) {
+          // Caption model status check is recoverable local state.
+        }
       }
       appState.startSessionMonitoring();
     } catch (_) {

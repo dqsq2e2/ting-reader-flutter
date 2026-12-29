@@ -127,7 +127,7 @@
   "authLanAddress": "LAN Address",
   "authLanHint": "e.g. http://192.168.1.134:3000",
   "authRequireAnyServer": "Enter a WAN address or LAN address",
-  "authBothAddressHint": "You can fill both addresses; LAN is preferred while on the local network.",
+  "authBothAddressHint": "You can fill both addresses; both are probed concurrently and LAN is preferred whenever reachable.",
   "authOneAddressHint": "Enter at least one address.",
   "authUsernameHint": "Enter username",
   "authPassword": "Password",

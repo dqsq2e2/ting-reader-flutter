@@ -64,10 +64,34 @@ jobs:
     with:
       release_lockfile: true
 
+  caption-models:
+    name: Prepare offline caption models
+    needs: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sense-voice-multi-1.0 offline model archive
+        run: |
+          mkdir -p dist-models
+          python3 scripts/prepare_offline_caption_models.py \
+            --pack sense-voice-multi-1.0 \
+            --output dist-models/sense-voice-multi-1.0.tar.xz
+          ls -lh dist-models/sense-voice-multi-1.0.tar.xz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: caption-model-bundle
+          path: dist-models/sense-voice-multi-1.0.tar.xz
+          retention-days: 3
+
   android:
     name: Android
-    needs: [dependencies, quality]
+    needs: [dependencies, quality, caption-models]
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -128,12 +152,27 @@ jobs:
               > android/key.properties
           fi
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build apk --release --target-platform android-arm,android-arm64 --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
-      - run: flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
-      - run: |
+      # 1) Lightweight edition (exact original filenames, < 100 MB for Gitee sync).
+      - name: Build lightweight Android APK & AAB
+        run: |
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          flutter build appbundle --release --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/ting-reader-flutter-android.apk
           cp build/app/outputs/bundle/release/app-release.aab dist/ting-reader-flutter-android.aab
+      # 2) Offline bundled-model edition (auto-extracts sense-voice-multi-1.0 on first launch).
+      - uses: actions/download-artifact@v4
+        with:
+          name: caption-model-bundle
+          path: assets/models
+      - name: Build offline-models Android APK
+        run: |
+          test -s assets/models/sense-voice-multi-1.0.tar.xz
+          rm -rf build/flutter_assets .dart_tool/flutter_build
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -q 'assets/models/sense-voice-multi-1.0.tar.xz'
+          cp build/app/outputs/flutter-apk/app-release.apk dist/ting-reader-flutter-android-offline-models.apk
+          ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -141,8 +180,9 @@ jobs:
 
   windows:
     name: Windows
-    needs: [dependencies, quality]
+    needs: [dependencies, quality, caption-models]
     runs-on: windows-2022
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -158,25 +198,49 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - shell: pwsh
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+      # 1) Lightweight edition (exact original filename).
+      - name: Build lightweight Windows installer
+        shell: pwsh
         env:
           CMAKE_GENERATOR: Visual Studio 17 2022
         run: |
           $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s+(.+)$').Matches[0].Groups[1].Value.Split('+')[0]
           if ($env:GITHUB_REF -like 'refs/tags/v*') { $version = $env:GITHUB_REF_NAME.TrimStart('v') }
           flutter build windows --release --build-name $version --build-number $env:GITHUB_RUN_NUMBER
-      - name: Install Inno Setup
-        shell: pwsh
-        run: choco install innosetup -y --no-progress
-      - shell: pwsh
-        run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s+(.+)$').Matches[0].Groups[1].Value.Split('+')[0]
-          if ($env:GITHUB_REF -like 'refs/tags/v*') { $version = $env:GITHUB_REF_NAME.TrimStart('v') }
           $env:TING_READER_VERSION = $version
           $env:TING_READER_BUILD_DIR = (Resolve-Path "build/windows/x64/runner/Release").Path
           $env:TING_READER_OUTPUT_DIR = (Resolve-Path "dist").Path
+          $env:TING_READER_OUTPUT_BASENAME = "TingReader-windows-x64-setup"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "windows/installer/ting_reader.iss"
+      # 2) Offline bundled-model edition.
+      - uses: actions/download-artifact@v4
+        with:
+          name: caption-model-bundle
+          path: assets/models
+      - name: Build offline-models Windows installer
+        shell: pwsh
+        env:
+          CMAKE_GENERATOR: Visual Studio 17 2022
+        run: |
+          if (-not (Test-Path "assets/models/sense-voice-multi-1.0.tar.xz")) { throw "Missing bundled caption model archive" }
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "build/flutter_assets", ".dart_tool/flutter_build"
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s+(.+)$').Matches[0].Groups[1].Value.Split('+')[0]
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $version = $env:GITHUB_REF_NAME.TrimStart('v') }
+          flutter build windows --release --build-name $version --build-number $env:GITHUB_RUN_NUMBER
+          $bundled = "build/windows/x64/runner/Release/data/flutter_assets/assets/models/sense-voice-multi-1.0.tar.xz"
+          if (-not (Test-Path $bundled) -or (Get-Item $bundled).Length -lt 1048576) {
+            throw "Offline model archive was not embedded into Windows release assets"
+          }
+          $env:TING_READER_VERSION = $version
+          $env:TING_READER_BUILD_DIR = (Resolve-Path "build/windows/x64/runner/Release").Path
+          $env:TING_READER_OUTPUT_DIR = (Resolve-Path "dist").Path
+          $env:TING_READER_OUTPUT_BASENAME = "TingReader-windows-x64-offline-models-setup"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "windows/installer/ting_reader.iss"
+          Get-ChildItem dist | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -184,9 +248,9 @@ jobs:
 
   linux:
     name: Linux
-    needs: [dependencies, quality]
+    needs: [dependencies, quality, caption-models]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq
@@ -206,16 +270,31 @@ jobs:
           name: flutter-lockfile
           path: .
       - run: flutter pub get --enforce-lockfile
-      - run: |
+      # 1) Lightweight edition (exact original filename).
+      - name: Build lightweight Linux bundle
+        run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             BUILD_NAME="${GITHUB_REF_NAME#v}"
           else
             BUILD_NAME="$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
           fi
+          echo "BUILD_NAME=${BUILD_NAME}" >> "$GITHUB_ENV"
           flutter build linux --release --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
-      - run: |
           mkdir -p dist
           tar -C build/linux/x64/release/bundle -czf dist/TingReader-linux-x64.tar.gz .
+      # 2) Offline bundled-model edition.
+      - uses: actions/download-artifact@v4
+        with:
+          name: caption-model-bundle
+          path: assets/models
+      - name: Build offline-models Linux bundle
+        run: |
+          test -s assets/models/sense-voice-multi-1.0.tar.xz
+          rm -rf build/flutter_assets .dart_tool/flutter_build
+          flutter build linux --release --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
+          find build/linux/x64/release/bundle -name "sense-voice-multi-1.0.tar.xz" -size +1M | grep -q .
+          tar -C build/linux/x64/release/bundle -czf dist/TingReader-linux-x64-offline-models.tar.gz .
+          ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -223,10 +302,11 @@ jobs:
 
   macos:
     name: macOS
-    needs: [dependencies, quality]
+    needs: [dependencies, quality, caption-models]
     # Apple 构建环境与工具链检查。
     # 来源 sliencio/ting-reader-flutter@a45e714、4ad157a
     runs-on: macos-15-intel
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
@@ -244,16 +324,31 @@ jobs:
           name: flutter-lockfile
           path: .
       - run: flutter pub get --enforce-lockfile
-      - run: |
+      # 1) Lightweight edition (exact original filename).
+      - name: Build lightweight macOS app
+        run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             BUILD_NAME="${GITHUB_REF_NAME#v}"
           else
             BUILD_NAME="$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
           fi
+          echo "BUILD_NAME=${BUILD_NAME}" >> "$GITHUB_ENV"
           flutter build macos --release --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
-      - run: |
           mkdir -p dist
           ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/*.app dist/TingReader-macos.zip
+      # 2) Offline bundled-model edition.
+      - uses: actions/download-artifact@v4
+        with:
+          name: caption-model-bundle
+          path: assets/models
+      - name: Build offline-models macOS app
+        run: |
+          test -s assets/models/sense-voice-multi-1.0.tar.xz
+          rm -rf build/flutter_assets .dart_tool/flutter_build
+          flutter build macos --release --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
+          find build/macos/Build/Products/Release -name "sense-voice-multi-1.0.tar.xz" -size +1M | grep -q .
+          ditto -c -k --sequesterRsrc --keepParent build/macos/Build/Products/Release/*.app dist/TingReader-macos-offline-models.zip
+          ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -261,10 +356,11 @@ jobs:
 
   ios:
     name: iOS self-sign IPA
-    needs: [dependencies, quality]
+    needs: [dependencies, quality, caption-models]
     # Apple 构建环境与工具链检查。
     # 来源 sliencio/ting-reader-flutter@a45e714、4ad157a
     runs-on: macos-15-intel
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
@@ -282,20 +378,36 @@ jobs:
           name: flutter-lockfile
           path: .
       - run: flutter pub get --enforce-lockfile
-      - run: |
+      # 1) Lightweight edition (exact original filename).
+      - name: Build lightweight iOS IPA
+        run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             BUILD_NAME="${GITHUB_REF_NAME#v}"
           else
             BUILD_NAME="$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
           fi
+          echo "BUILD_NAME=${BUILD_NAME}" >> "$GITHUB_ENV"
           flutter build ios --release --no-codesign --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
-      - run: |
-          mkdir -p dist
           mkdir -p dist/Payload
           ditto build/ios/iphoneos/Runner.app dist/Payload/Runner.app
-          cd dist
-          ditto -c -k --sequesterRsrc --keepParent Payload TingReader-ios-self-sign.ipa
-          rm -rf Payload
+          (cd dist && ditto -c -k --sequesterRsrc --keepParent Payload TingReader-ios-self-sign.ipa)
+          rm -rf dist/Payload
+      # 2) Offline bundled-model edition.
+      - uses: actions/download-artifact@v4
+        with:
+          name: caption-model-bundle
+          path: assets/models
+      - name: Build offline-models iOS IPA
+        run: |
+          test -s assets/models/sense-voice-multi-1.0.tar.xz
+          rm -rf build/flutter_assets .dart_tool/flutter_build
+          flutter build ios --release --no-codesign --build-name "$BUILD_NAME" --build-number "$GITHUB_RUN_NUMBER"
+          find build/ios/iphoneos/Runner.app -name "sense-voice-multi-1.0.tar.xz" -size +1M | grep -q .
+          mkdir -p dist/Payload
+          ditto build/ios/iphoneos/Runner.app dist/Payload/Runner.app
+          (cd dist && ditto -c -k --sequesterRsrc --keepParent Payload TingReader-ios-self-sign-offline-models.ipa)
+          rm -rf dist/Payload
+          ls -lh dist
       - uses: actions/upload-artifact@v4
         with:
           name: ios
@@ -303,7 +415,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [android, windows, linux, macos, ios]
+    needs: [caption-models, android, windows, linux, macos, ios]
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     steps:
@@ -312,8 +424,32 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
+          name: android
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: caption-model-bundle
+          path: dist-models
+      - name: Stage standalone offline caption model archive
+        run: |
+          cp dist-models/sense-voice-multi-1.0.tar.xz dist/sense-voice-multi-1.0-caption-models.tar.xz
+          ls -lh dist
       - name: Update Beta Tag
         if: github.event_name == 'workflow_dispatch'
         run: |

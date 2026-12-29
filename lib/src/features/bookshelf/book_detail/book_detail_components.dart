@@ -439,7 +439,7 @@ class _BookActionPanelState extends State<_BookActionPanel> {
       _reloadQueued = true;
       return;
     }
-    setState(() => _loadingExtensions = true);
+    _loadingExtensions = true;
     try {
       final api = AppScope.appOf(context).pluginCapabilities;
       final registrations = await api.listClientExtensions();
@@ -448,43 +448,21 @@ class _BookActionPanelState extends State<_BookActionPanel> {
       final hasExtensions =
           (registry.bySlot[ClientExtensionSlot.bookDetailAction] ?? const [])
               .isNotEmpty;
-      setState(() => _hasBookDetailExtensions = hasExtensions);
+      if (hasExtensions != _hasBookDetailExtensions) {
+        setState(() => _hasBookDetailExtensions = hasExtensions);
+      }
     } catch (_) {
       if (!mounted) return;
-      setState(() => _hasBookDetailExtensions = false);
+      if (_hasBookDetailExtensions) {
+        setState(() => _hasBookDetailExtensions = false);
+      }
     } finally {
-      if (mounted) {
-        setState(() => _loadingExtensions = false);
-        if (_reloadQueued) {
-          _reloadQueued = false;
-          _loadBookDetailExtensions();
-        }
+      _loadingExtensions = false;
+      if (mounted && _reloadQueued) {
+        _reloadQueued = false;
+        _loadBookDetailExtensions();
       }
     }
-  }
-
-  static double _measureActionLabelWidth(
-    BuildContext context,
-    Iterable<String> labels,
-    double fontSize,
-  ) {
-    final direction = Directionality.of(context);
-    final style = DefaultTextStyle.of(context).style.merge(
-          TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w400,
-          ),
-        );
-    var maxWidth = 0.0;
-    for (final label in labels) {
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textDirection: direction,
-        maxLines: 1,
-      )..layout();
-      maxWidth = math.max(maxWidth, painter.width);
-    }
-    return maxWidth;
   }
 
   @override
@@ -502,17 +480,7 @@ class _BookActionPanelState extends State<_BookActionPanel> {
     final scrapeLabel = context.localeText('刮削', 'Scrape');
     final editLabel = context.l10n.commonEdit;
     final moreLabel = context.localeText('更多', 'More');
-    final showBookDetailExtensions =
-        _hasBookDetailExtensions || _loadingExtensions;
-    final widthLabels = <String>[
-      context.localeText('收藏', 'Favorite'),
-      context.localeText('已收藏', 'Favorited'),
-      if (widget.admin) scrapeLabel,
-      if (widget.admin) editLabel,
-      if (showBookDetailExtensions) moreLabel,
-    ];
-    final actionCount =
-        1 + (widget.admin ? 2 : 0) + (showBookDetailExtensions ? 1 : 0);
+    final showBookDetailExtensions = _hasBookDetailExtensions;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -520,40 +488,26 @@ class _BookActionPanelState extends State<_BookActionPanel> {
             constraints.maxWidth.isFinite ? constraints.maxWidth : 448.0;
         final actionGap = maxWidth < 430
             ? 4.0
-            : maxWidth < 768
-                ? 6.0
+            : maxWidth < 560
+                ? 8.0
                 : 12.0;
         final actionFontSize = maxWidth < 430
             ? 11.0
-            : maxWidth < 768
-                ? 12.0
+            : maxWidth < 560
+                ? 13.0
                 : 14.0;
-        final actionIconSize = maxWidth < 768 ? 18.0 : 20.0;
+        final actionIconSize = maxWidth < 560 ? 18.0 : 20.0;
         final actionPadding = maxWidth < 430
             ? 6.0
-            : maxWidth < 768
-                ? 8.0
+            : maxWidth < 560
+                ? 10.0
                 : 12.0;
         final actionIconTextGap = maxWidth < 430
             ? 4.0
-            : maxWidth < 768
+            : maxWidth < 560
                 ? 6.0
                 : 8.0;
-        final showActionLabels = maxWidth >= 380;
-        final labelActionButtonWidth = math.max(
-          maxWidth < 430 ? 88.0 : 100.0,
-          _measureActionLabelWidth(context, widthLabels, actionFontSize) + 68,
-        );
-        final actionButtonWidth =
-            showActionLabels ? labelActionButtonWidth : 52.0;
-        final targetWidth =
-            actionButtonWidth * actionCount + actionGap * (actionCount - 1);
-        final panelWidth = maxWidth < 768
-            ? maxWidth
-            : math.min(
-                maxWidth,
-                math.max(math.min(320.0, maxWidth), targetWidth),
-              );
+        final showActionLabels = maxWidth >= 360;
 
         final actionButtons = <Widget>[
           _DetailActionButton(
@@ -603,12 +557,12 @@ class _BookActionPanelState extends State<_BookActionPanel> {
               menuFontSize: actionFontSize,
               menuHorizontalPadding: actionPadding,
               menuIconTextGap: actionIconTextGap,
-              showLoadingPlaceholder: _loadingExtensions,
+              showLoadingPlaceholder: false,
             ),
         ];
 
         return SizedBox(
-          width: panelWidth,
+          width: maxWidth,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -714,9 +668,11 @@ class _DetailActionButtonState extends State<_DetailActionButton> {
         ? widget.selectedColor
         : (_hovered ? AppColors.primary600 : context.mutedText);
     final bg = widget.selected
-        ? (widget.selectedColor == const Color(0xffef4444)
-            ? const Color(0xfffff1f2)
-            : AppColors.primary50)
+        ? (context.isDark
+            ? widget.selectedColor.withValues(alpha: 0.18)
+            : (widget.selectedColor == const Color(0xffef4444)
+                ? const Color(0xfffff1f2)
+                : AppColors.primary50))
         : context.cardColor;
 
     return MouseRegion(

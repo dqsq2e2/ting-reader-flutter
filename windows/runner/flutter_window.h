@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "audio_pcm_decoder.h"
 #include "tray_icon.h"
 #include "win32_window.h"
 
@@ -35,6 +36,8 @@ class FlutterWindow : public Win32Window {
   std::string close_behavior_ = "exit";
   WINDOWPLACEMENT normal_placement_{sizeof(WINDOWPLACEMENT)};
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> audio_decoder_channel_;
+  std::unique_ptr<AudioPcmDecoder> audio_pcm_decoder_;
   std::unique_ptr<TrayIcon> tray_;
   // The project to run.
   flutter::DartProject project_;

@@ -127,7 +127,7 @@
   "authLanAddress": "局域网地址",
   "authLanHint": "例如: http://192.168.1.134:3000",
   "authRequireAnyServer": "请填写广域网地址或局域网地址",
-  "authBothAddressHint": "可同时填写两个地址；局域网内优先使用局域网地址。",
+  "authBothAddressHint": "可同时填写两个地址；连接时自动并发探测，内网可达时优先使用内网地址。",
   "authOneAddressHint": "至少填写一个地址。",
   "authUsernameHint": "请输入用户名",
   "authPassword": "密码",

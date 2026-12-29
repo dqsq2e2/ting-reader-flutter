@@ -353,7 +353,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authRequireAnyServer => '请填写广域网地址或局域网地址';
 
   @override
-  String get authBothAddressHint => '可同时填写两个地址；局域网内优先使用局域网地址。';
+  String get authBothAddressHint => '可同时填写两个地址；连接时自动并发探测，内网可达时优先使用内网地址。';
 
   @override
   String get authOneAddressHint => '至少填写一个地址。';

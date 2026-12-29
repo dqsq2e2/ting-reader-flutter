@@ -1,9 +1,13 @@
 part of '../mini_player.dart';
 
 class _ExpandedPlayer extends StatefulWidget {
-  const _ExpandedPlayer({required this.player});
+  const _ExpandedPlayer({
+    required this.player,
+    this.onOpenAiSettings,
+  });
 
   final PlayerState player;
+  final VoidCallback? onOpenAiSettings;
 
   @override
   State<_ExpandedPlayer> createState() => _ExpandedPlayerState();
@@ -14,6 +18,7 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
   // 按集数睡眠的状态由 PlayerState 管理（避免 widget 销毁丢失）。
   CoverShape _coverShape = CoverShape.square;
   double? _dragSeekValue;
+  bool _showCaptions = false;
 
   void _updateMenuState(VoidCallback change) => setState(change);
 
@@ -26,6 +31,12 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
   Future<void> _openChapterSheet(
       BuildContext context, PlayerState player, Color? themeColor) async {
     await showPlayerChapters(context, player);
+  }
+
+  /// 沉浸式播放界面的「字幕」按钮仅负责切换字幕展示视图，
+  /// AI 字幕开关与模型下载/导入统一在「个性化设置 → AI 识别」中管理。
+  void _handleSubtitleButtonTap() {
+    setState(() => _showCaptions = !_showCaptions);
   }
 
   String _formatSleepTime(int seconds) {
@@ -109,6 +120,7 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
   @override
   Widget build(BuildContext context) {
     final appState = AppScope.appOf(context);
+    final captionState = AppScope.maybeCaptionOf(context);
     final mediaPadding = MediaQuery.paddingOf(context);
 
     return AnimatedBuilder(
@@ -120,7 +132,9 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
         final book = player.currentBook;
         final chapter = player.currentChapter;
         if (book == null || chapter == null) return const SizedBox.shrink();
-        final downloadAction = _downloadActionFor(chapter);
+
+        final showCaptionArticle = _showCaptions;
+
         final maxDuration =
             player.duration > 0 ? player.duration : chapter.duration.toDouble();
         final sliderMax = maxDuration <= 0 ? 1.0 : maxDuration;
@@ -142,7 +156,7 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
               );
         final size = MediaQuery.sizeOf(context);
 
-        // 横屏大屏使用左右分栏；竖屏/窄屏保持原来的单列布局。
+        // 横屏大屏使用左右分栏；竖屏/窄屏保持单列布局。
         final wideLayout = size.width >= 700 && size.width > size.height;
         final wideCompact = wideLayout && size.height < 540;
 
@@ -211,6 +225,7 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
             ? context.localeText('未知作者', 'Unknown author')
             : performerParts.join(' / ');
 
+        // 顶部严格保留三个元素：收起、标题（作者/演播）、更多设置。
         final headerRow = Row(
           children: [
             _IconCircle(
@@ -228,7 +243,10 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 17),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -245,50 +263,47 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
                 ),
               ),
             ),
-            if (!appState.offlineMode)
-              _IconCircle(
-                icon: Icons.cast_rounded,
-                ghost: true,
-                onPressed: () async => showModalBottomSheet<void>(
-                  context: context,
-                  useSafeArea: true,
-                  builder: (_) => _CastSheet(app: appState, player: player),
-                ),
-              ),
             _IconCircle(
-              icon: Icons.settings_rounded,
+              icon: Icons.more_horiz_rounded,
               ghost: true,
-              onPressed: () async => _openPlaybackSettings(player, book),
+              onPressed: () async => _openMoreMenuSheet(player, book),
             ),
           ],
         );
 
-        final coverWidget = ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: coverMaxWidth,
-            maxHeight: coverMaxHeight,
-          ),
-          child: AspectRatio(
-            aspectRatio: coverAspectRatio(_coverShape),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(wideLayout ? 36 : 30),
-                border: Border.all(
-                  color: context.isDark ? AppColors.slate800 : Colors.white,
-                  width: wideLayout ? 8 : 7,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black
-                        .withValues(alpha: context.isDark ? 0.44 : 0.18),
-                    blurRadius: wideLayout ? 46 : 34,
-                    offset: const Offset(0, 22),
+        final coverWidget = GestureDetector(
+          onTap: captionState != null &&
+                  captionState.isModelInstalled &&
+                  captionState.enabled
+              ? () => setState(() => _showCaptions = true)
+              : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: coverMaxWidth,
+              maxHeight: coverMaxHeight,
+            ),
+            child: AspectRatio(
+              aspectRatio: coverAspectRatio(_coverShape),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(wideLayout ? 36 : 30),
+                  border: Border.all(
+                    color: context.isDark ? AppColors.slate800 : Colors.white,
+                    width: wideLayout ? 8 : 7,
                   ),
-                ],
-              ),
-              child: CoverImage(
-                url: coverUrl,
-                radius: wideLayout ? 28 : 24,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black
+                          .withValues(alpha: context.isDark ? 0.44 : 0.18),
+                      blurRadius: wideLayout ? 46 : 34,
+                      offset: const Offset(0, 22),
+                    ),
+                  ],
+                ),
+                child: CoverImage(
+                  url: coverUrl,
+                  radius: wideLayout ? 28 : 24,
+                ),
               ),
             ),
           ),
@@ -350,8 +365,9 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
           ],
         );
 
-        // 沉浸式播放器的快捷操作和播放控件编排。官方版适配横竖屏布局。
-        // 来源 sliencio/ting-reader-flutter@c28a4d0
+        // 章节名下方的高频一排按钮：倍速、字幕、书签、定时、选集。
+        // 下载、DLNA 投放、音量及跳过片头片尾统一收归右上角「更多设置」；
+        // AI 字幕配置与模型管理统一收归「个性化设置 → AI 识别」。
         final quickActions = Row(
           children: [
             Expanded(
@@ -359,23 +375,28 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
                 icon: Icons.bolt_rounded,
                 label: _formatPlaybackSpeed(player.playbackSpeed),
                 active: player.playbackSpeed != 1,
+                activeColor: accentColor,
                 onTapWithContext: (buttonContext) =>
                     _openSpeedSheet(player, buttonContext),
               ),
             ),
             Expanded(
               child: _QuickActionButton(
-                icon: Icons.bookmark_add_outlined,
-                label: context.localeText('书签', 'Bookmarks'),
-                onTap: () => _openBookmarks(player),
+                icon: showCaptionArticle
+                    ? Icons.subtitles_rounded
+                    : Icons.subtitles_outlined,
+                label: context.localeText('字幕', 'Captions'),
+                active: showCaptionArticle,
+                activeColor: accentColor,
+                onTap: _handleSubtitleButtonTap,
               ),
             ),
             Expanded(
               child: _QuickActionButton(
-                icon: downloadAction.icon,
-                label: downloadAction.label,
-                active: downloadAction.active,
-                onTap: () => _downloadCurrentChapter(player),
+                icon: Icons.bookmark_add_outlined,
+                label: context.localeText('书签', 'Bookmarks'),
+                activeColor: accentColor,
+                onTap: () => _openBookmarks(player),
               ),
             ),
             Expanded(
@@ -390,6 +411,7 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
                         : context.localeText('定时', 'Timer'),
                 active:
                     remaining != null || player.sleepEpisodesRemaining != null,
+                activeColor: accentColor,
                 onTapWithContext: (buttonContext) =>
                     _openSleepTimerSheet(player, buttonContext),
               ),
@@ -398,6 +420,7 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
               child: _QuickActionButton(
                 icon: Icons.list_alt_rounded,
                 label: context.localeText('选集', 'Chapters'),
+                activeColor: accentColor,
                 onTap: () => _openChapterSheet(context, player, themeColor),
               ),
             ),
@@ -506,57 +529,31 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
             SizedBox(
               height: wideLayout
                   ? (wideCompact ? 14 : 20)
-                  : (tightControls ? 16 : 22),
+                  : (tightControls ? 14 : 18),
             ),
             progressBlock,
             SizedBox(
               height: wideLayout
                   ? (wideCompact ? 16 : 24)
-                  : (tightControls ? 20 : 26),
+                  : (tightControls ? 16 : 22),
             ),
             transportRow,
           ],
         );
 
-        final body = wideLayout
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: Center(child: coverWidget),
-                  ),
-                  SizedBox(width: wideCompact ? 32 : 56),
-                  Expanded(
-                    flex: 6,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        titleBlock,
-                        SizedBox(height: blockGap),
-                        controlsBlock,
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                children: [
-                  coverWidget,
-                  SizedBox(height: tightControls ? 20 : 24),
-                  titleBlock,
-                  SizedBox(height: blockGap),
-                  controlsBlock,
-                ],
-              );
-
-        final content = Column(
-          children: [
-            headerRow,
-            SizedBox(height: wideLayout ? (wideCompact ? 16 : 28) : 28),
-            body,
-          ],
-        );
+        Widget buildArticleWidget() {
+          return _CaptionArticleView(
+            book: book,
+            chapter: chapter,
+            coverUrl: coverUrl,
+            accentColor: accentColor,
+            player: player,
+            captionState: captionState,
+            wideLayout: wideLayout,
+            onTapCover: () => setState(() => _showCaptions = false),
+            onOpenSettings: widget.onOpenAiSettings,
+          );
+        }
 
         final horizontalPadding =
             (size.width * 0.045).clamp(20.0, 64.0).toDouble();
@@ -612,23 +609,121 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
                   builder: (context, viewport) {
                     final horizontal = wideLayout ? horizontalPadding : 22.0;
                     final bottom = wideLayout ? 28.0 : bottomContentPadding;
-                    final minHeight =
-                        (viewport.maxHeight - verticalTopPadding - bottom)
-                            .clamp(0.0, double.infinity)
-                            .toDouble();
-                    final scrollPadding = EdgeInsets.fromLTRB(
+                    final pad = EdgeInsets.fromLTRB(
                       horizontal,
                       verticalTopPadding,
                       horizontal,
                       bottom,
                     );
+
+                    // 字幕文章视图：固定顶部栏和底部播控区，中间给文章滚动阅读最大视野且避免嵌套滚动冲突。
+                    if (showCaptionArticle) {
+                      if (wideLayout) {
+                        return Padding(
+                          padding: pad,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 1440),
+                              child: Column(
+                                children: [
+                                  headerRow,
+                                  SizedBox(height: wideCompact ? 14 : 22),
+                                  Expanded(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        Expanded(
+                                          flex: 6,
+                                          child: buildArticleWidget(),
+                                        ),
+                                        SizedBox(width: wideCompact ? 28 : 48),
+                                        Expanded(
+                                          flex: 5,
+                                          child: SingleChildScrollView(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                titleBlock,
+                                                SizedBox(height: blockGap),
+                                                controlsBlock,
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+
+                      return Padding(
+                        padding: pad,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: Column(
+                              children: [
+                                headerRow,
+                                const SizedBox(height: 12),
+                                Expanded(child: buildArticleWidget()),
+                                const SizedBox(height: 10),
+                                controlsBlock,
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
+                    final minHeight =
+                        (viewport.maxHeight - verticalTopPadding - bottom)
+                            .clamp(0.0, double.infinity)
+                            .toDouble();
+
+                    final body = wideLayout
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: Center(child: coverWidget),
+                              ),
+                              SizedBox(width: wideCompact ? 32 : 56),
+                              Expanded(
+                                flex: 6,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    titleBlock,
+                                    SizedBox(height: blockGap),
+                                    controlsBlock,
+                                  ],
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              coverWidget,
+                              SizedBox(height: tightControls ? 20 : 24),
+                              titleBlock,
+                              SizedBox(height: blockGap),
+                              controlsBlock,
+                            ],
+                          );
+
                     if (wideLayout) {
-                      // Keep the top bar anchored while centering the two
-                      // columns in the remaining viewport.
                       final bodyMinHeight =
                           (minHeight - 38 - 28).clamp(0.0, double.infinity);
                       return SingleChildScrollView(
-                        padding: scrollPadding,
+                        padding: pad,
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 1440),
@@ -647,12 +742,19 @@ class _ExpandedPlayerState extends State<_ExpandedPlayer> {
                         ),
                       );
                     }
+
                     return SingleChildScrollView(
-                      padding: scrollPadding,
+                      padding: pad,
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 560),
-                          child: content,
+                          child: Column(
+                            children: [
+                              headerRow,
+                              const SizedBox(height: 28),
+                              body,
+                            ],
+                          ),
                         ),
                       ),
                     );

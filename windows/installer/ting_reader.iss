@@ -5,6 +5,7 @@
 #define MyEnvVersion GetEnv("TING_READER_VERSION")
 #define MyEnvBuildDir GetEnv("TING_READER_BUILD_DIR")
 #define MyEnvOutputDir GetEnv("TING_READER_OUTPUT_DIR")
+#define MyEnvOutputBaseFilename GetEnv("TING_READER_OUTPUT_BASENAME")
 
 #if MyEnvVersion == ""
 #define MyAppVersion "1.0.0"
@@ -24,6 +25,12 @@
 #define MyOutputDir MyEnvOutputDir
 #endif
 
+#if MyEnvOutputBaseFilename == ""
+#define MyOutputBaseFilename "TingReader-windows-x64-setup"
+#else
+#define MyOutputBaseFilename MyEnvOutputBaseFilename
+#endif
+
 [Setup]
 AppId={{e2d55921-0a1b-4757-ac19-28f3dd267295}
 AppName={#MyAppName}
@@ -36,7 +43,7 @@ DefaultDirName={autopf}\Ting Reader
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir={#MyOutputDir}
-OutputBaseFilename=TingReader-windows-x64-setup
+OutputBaseFilename={#MyOutputBaseFilename}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

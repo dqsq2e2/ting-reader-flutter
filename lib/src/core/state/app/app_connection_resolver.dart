@@ -6,25 +6,26 @@ class _AppConnectionResolver {
   _AppConnectionResolver({
     required SharedPreferences? Function() preferences,
     required this.textForLocale,
-    bool Function()? preferLocalServer,
-    Future<bool?> Function(String serverUrl)? sameSubnetChecker,
     required VoidCallback onChanged,
   })  : _preferences = preferences,
-        _preferLocalServer = preferLocalServer,
-        _sameSubnetChecker = sameSubnetChecker ?? isServerOnCurrentIpv4Subnet,
         _onChanged = onChanged;
+
+  static const Duration defaultLanPreferenceGraceWindow =
+      Duration(milliseconds: 450);
 
   final SharedPreferences? Function() _preferences;
   final String Function(String, String) textForLocale;
-  final bool Function()? _preferLocalServer;
-  final Future<bool?> Function(String serverUrl) _sameSubnetChecker;
   final VoidCallback _onChanged;
   SharedPreferences? get _prefs => _preferences();
   Map<String, String> _redirectCache = {};
   final Map<Dio, CancelToken> _activeProbes = {};
+  final Set<VoidCallback> _activeRaceDisposers = {};
   RedirectResolution? lastRedirectResolution;
   bool resolvingRedirect = false;
   bool _disposed = false;
+
+  @visibleForTesting
+  Duration lanPreferenceGraceWindow = defaultLanPreferenceGraceWindow;
 
   void _checkActive() {
     if (_disposed) throw const _StartupCancelled();
@@ -32,6 +33,10 @@ class _AppConnectionResolver {
 
   void dispose() {
     _disposed = true;
+    for (final cancelRace in List<VoidCallback>.of(_activeRaceDisposers)) {
+      cancelRace();
+    }
+    _activeRaceDisposers.clear();
     for (final entry in _activeProbes.entries) {
       final token = entry.value;
       if (!token.isCancelled) token.cancel('Server discovery disposed');
@@ -100,12 +105,9 @@ class _AppConnectionResolver {
       }
     }
 
-    final plan = await _serverCandidatesPlan(
-      server: server,
-      localServer: localServer,
-    );
-    checkCancelled();
-    if (plan.candidates.isEmpty) {
+    final wideArea = _normalizeOptionalServerUrl(server);
+    final localArea = _normalizeOptionalServerUrl(localServer);
+    if (wideArea.isEmpty && localArea.isEmpty) {
       throw StateError(textForLocale(
         '请填写广域网地址或局域网地址',
         'Enter a WAN or LAN server address',
@@ -115,28 +117,231 @@ class _AppConnectionResolver {
     resolvingRedirect = true;
     _onChanged();
     try {
-      for (final entry in plan.candidates) {
-        checkCancelled();
+      if (localArea.isEmpty || wideArea.isEmpty || localArea == wideArea) {
+        final singleUrl = localArea.isNotEmpty ? localArea : wideArea;
         final resolution = await _resolveReachableServerUrl(
-          entry.url,
+          singleUrl,
           force: force,
-          quick: quick || entry.fastProbe,
-          fastLanProbe: entry.fastProbe,
+          quick: quick,
           cancelToken: cancelToken,
         );
         checkCancelled();
-        if (resolution != null) {
-          lastRedirectResolution = resolution;
-          return resolution;
+        if (resolution == null) {
+          throw StateError(textForLocale(
+            '无法连接服务器',
+            'Unable to connect to server',
+          ));
         }
+        lastRedirectResolution = resolution;
+        return resolution;
       }
-      throw StateError(textForLocale(
-        '无法连接服务器',
-        'Unable to connect to server',
-      ));
+
+      final resolution = await _raceLocalAndWideArea(
+        localArea: localArea,
+        wideArea: wideArea,
+        force: force,
+        quick: quick,
+        cancelToken: cancelToken,
+      );
+      checkCancelled();
+      lastRedirectResolution = resolution;
+      return resolution;
     } finally {
       resolvingRedirect = false;
       _onChanged();
+    }
+  }
+
+  /// Concurrently probes both LAN and WAN addresses so LAN is automatically
+  /// selected whenever reachable (including cross-subnet VPN / routed LAN),
+  /// while falling back rapidly to WAN when outside the local network.
+  ///
+  /// - If LAN succeeds first (at any time), LAN wins immediately and cancels WAN.
+  /// - If WAN succeeds while LAN is still in-flight, WAN waits up to
+  ///   [lanPreferenceGraceWindow] to let a slightly slower LAN/VPN reply win;
+  ///   once LAN fails or the grace window expires, WAN wins and cancels LAN.
+  /// - If one probe fails, the other continues uninterrupted to its full timeout.
+  Future<RedirectResolution> _raceLocalAndWideArea({
+    required String localArea,
+    required String wideArea,
+    required bool force,
+    required bool quick,
+    CancelToken? cancelToken,
+  }) async {
+    _checkActive();
+    if (cancelToken?.isCancelled ?? false) {
+      throw const _StartupCancelled();
+    }
+
+    final lanToken = CancelToken();
+    final wanToken = CancelToken();
+    final completer = Completer<RedirectResolution>();
+    var lanDone = false;
+    var wanDone = false;
+    RedirectResolution? wanResult;
+    Timer? graceTimer;
+
+    void cancelTokenSafely(CancelToken token, String reason) {
+      if (!token.isCancelled) token.cancel(reason);
+    }
+
+    void finishWithWinner(RedirectResolution winner, CancelToken loserToken) {
+      if (completer.isCompleted) return;
+      graceTimer?.cancel();
+      graceTimer = null;
+      cancelTokenSafely(loserToken, 'Alternative server route succeeded');
+      completer.complete(winner);
+    }
+
+    void finishWithError(Object error) {
+      if (completer.isCompleted) return;
+      graceTimer?.cancel();
+      graceTimer = null;
+      cancelTokenSafely(lanToken, 'Server discovery ended');
+      cancelTokenSafely(wanToken, 'Server discovery ended');
+      completer.completeError(error);
+    }
+
+    void cancelRace() {
+      finishWithError(const _StartupCancelled());
+    }
+
+    _activeRaceDisposers.add(cancelRace);
+    cancelToken?.whenCancel.then((_) => cancelRace());
+
+    Future<void> runLan() async {
+      try {
+        final result = await _probeReachableServerUrl(
+          localArea,
+          force: force,
+          quick: quick,
+          fastLanProbe: true,
+          cancelToken: lanToken,
+        );
+        lanDone = true;
+        if (completer.isCompleted || _disposed) return;
+        if (result != null) {
+          finishWithWinner(result, wanToken);
+          return;
+        }
+        if (wanResult != null) {
+          finishWithWinner(wanResult!, lanToken);
+        } else if (wanDone) {
+          finishWithError(StateError(textForLocale(
+            '无法连接服务器',
+            'Unable to connect to server',
+          )));
+        }
+      } on _StartupCancelled {
+        lanDone = true;
+      } on DioException catch (error) {
+        lanDone = true;
+        if (CancelToken.isCancel(error)) {
+          if ((cancelToken?.isCancelled ?? false) || _disposed) {
+            cancelRace();
+          }
+          return;
+        }
+        if (!completer.isCompleted && !_disposed) {
+          if (wanResult != null) {
+            finishWithWinner(wanResult!, lanToken);
+          } else if (wanDone) {
+            finishWithError(StateError(textForLocale(
+              '无法连接服务器',
+              'Unable to connect to server',
+            )));
+          }
+        }
+      } catch (_) {
+        lanDone = true;
+        if (!completer.isCompleted && !_disposed) {
+          if (wanResult != null) {
+            finishWithWinner(wanResult!, lanToken);
+          } else if (wanDone) {
+            finishWithError(StateError(textForLocale(
+              '无法连接服务器',
+              'Unable to connect to server',
+            )));
+          }
+        }
+      }
+    }
+
+    Future<void> runWan() async {
+      try {
+        final result = await _probeReachableServerUrl(
+          wideArea,
+          force: force,
+          quick: quick,
+          fastLanProbe: false,
+          cancelToken: wanToken,
+        );
+        wanDone = true;
+        if (completer.isCompleted || _disposed) return;
+        if (result != null) {
+          wanResult = result;
+          if (lanDone) {
+            finishWithWinner(result, lanToken);
+          } else if (lanPreferenceGraceWindow <= Duration.zero) {
+            finishWithWinner(result, lanToken);
+          } else {
+            graceTimer ??= Timer(lanPreferenceGraceWindow, () {
+              if (!completer.isCompleted && !_disposed) {
+                finishWithWinner(result, lanToken);
+              }
+            });
+          }
+          return;
+        }
+        if (lanDone) {
+          finishWithError(StateError(textForLocale(
+            '无法连接服务器',
+            'Unable to connect to server',
+          )));
+        }
+      } on _StartupCancelled {
+        wanDone = true;
+      } on DioException catch (error) {
+        wanDone = true;
+        if (CancelToken.isCancel(error)) {
+          if ((cancelToken?.isCancelled ?? false) || _disposed) {
+            cancelRace();
+          }
+          return;
+        }
+        if (!completer.isCompleted && !_disposed && lanDone) {
+          finishWithError(StateError(textForLocale(
+            '无法连接服务器',
+            'Unable to connect to server',
+          )));
+        }
+      } catch (_) {
+        wanDone = true;
+        if (!completer.isCompleted && !_disposed && lanDone) {
+          finishWithError(StateError(textForLocale(
+            '无法连接服务器',
+            'Unable to connect to server',
+          )));
+        }
+      }
+    }
+
+    unawaited(runLan());
+    unawaited(runWan());
+
+    try {
+      final winner = await completer.future;
+      if (_disposed || (cancelToken?.isCancelled ?? false)) {
+        throw const _StartupCancelled();
+      }
+      _redirectCache[winner.sourceUrl] = winner.resolvedUrl;
+      await _saveRedirectCache();
+      return winner;
+    } finally {
+      graceTimer?.cancel();
+      _activeRaceDisposers.remove(cancelRace);
+      cancelTokenSafely(lanToken, 'Server discovery finished');
+      cancelTokenSafely(wanToken, 'Server discovery finished');
     }
   }
 
@@ -159,59 +364,14 @@ class _AppConnectionResolver {
     await _prefs?.setString('redirect_cache', jsonEncode(_redirectCache));
   }
 
-  Future<({List<({String url, bool fastProbe})> candidates})>
-      _serverCandidatesPlan({
-    required String server,
-    required String localServer,
-  }) async {
-    final wideArea = _normalizeOptionalServerUrl(server);
-    final localArea = _normalizeOptionalServerUrl(localServer);
-    if (localArea.isEmpty) {
-      return (
-        candidates: wideArea.isEmpty
-            ? const <({String url, bool fastProbe})>[]
-            : [(url: wideArea, fastProbe: false)]
-      );
-    }
-    if (wideArea.isEmpty) {
-      return (candidates: [(url: localArea, fastProbe: false)]);
-    }
-    if (wideArea == localArea) {
-      return (candidates: [(url: localArea, fastProbe: false)]);
-    }
-
-    final sameSubnet = await _sameSubnetChecker(localArea);
-    if (sameSubnet == false) {
-      if (_preferLocalServer?.call() ?? false) {
-        // Cross-subnet VPN / routed LAN: probe LAN briefly first, then fall back to WAN.
-        return (
-          candidates: [
-            (url: localArea, fastProbe: true),
-            (url: wideArea, fastProbe: false),
-          ]
-        );
-      }
-      return (
-        candidates: [
-          (url: wideArea, fastProbe: false),
-          (url: localArea, fastProbe: false),
-        ]
-      );
-    }
-    return (
-      candidates: [
-        (url: localArea, fastProbe: false),
-        (url: wideArea, fastProbe: false),
-      ]
-    );
-  }
-
   String _normalizeOptionalServerUrl(String input) {
     final trimmed = input.trim();
     return trimmed.isEmpty ? '' : ApiClient.normalizeServerUrl(trimmed);
   }
 
-  Future<RedirectResolution?> _resolveReachableServerUrl(
+  /// Probes [normalizedSource] (falling back to cached redirect target when
+  /// applicable) without mutating [_redirectCache], safe for concurrent races.
+  Future<RedirectResolution?> _probeReachableServerUrl(
     String normalizedSource, {
     required bool force,
     bool quick = false,
@@ -237,8 +397,6 @@ class _AppConnectionResolver {
       );
       checkCancelled();
       if (resolved != null) {
-        _redirectCache[normalizedSource] = resolved;
-        await _saveRedirectCache();
         return RedirectResolution(
           sourceUrl: normalizedSource,
           resolvedUrl: resolved,
@@ -263,8 +421,6 @@ class _AppConnectionResolver {
         }
       }
 
-      _redirectCache.remove(normalizedSource);
-      await _saveRedirectCache();
       return null;
     }
 
@@ -276,13 +432,36 @@ class _AppConnectionResolver {
     );
     checkCancelled();
     if (resolved == null) return null;
-    _redirectCache[normalizedSource] = resolved;
-    await _saveRedirectCache();
     return RedirectResolution(
       sourceUrl: normalizedSource,
       resolvedUrl: resolved,
       fromCache: false,
     );
+  }
+
+  Future<RedirectResolution?> _resolveReachableServerUrl(
+    String normalizedSource, {
+    required bool force,
+    bool quick = false,
+    bool fastLanProbe = false,
+    CancelToken? cancelToken,
+  }) async {
+    final result = await _probeReachableServerUrl(
+      normalizedSource,
+      force: force,
+      quick: quick,
+      fastLanProbe: fastLanProbe,
+      cancelToken: cancelToken,
+    );
+    if (result != null) {
+      _redirectCache[result.sourceUrl] = result.resolvedUrl;
+      await _saveRedirectCache();
+      return result;
+    }
+    if (!force && _redirectCache.remove(normalizedSource) != null) {
+      await _saveRedirectCache();
+    }
+    return null;
   }
 
   Future<String?> _probeRedirectTarget(
@@ -296,10 +475,14 @@ class _AppConnectionResolver {
       throw const _StartupCancelled();
     }
     final connectTimeout = fastLanProbe
-        ? const Duration(milliseconds: 1800)
+        ? (quick
+            ? const Duration(milliseconds: 2000)
+            : const Duration(milliseconds: 2500))
         : (quick ? const Duration(seconds: 3) : const Duration(seconds: 8));
     final receiveTimeout = fastLanProbe
-        ? const Duration(milliseconds: 2500)
+        ? (quick
+            ? const Duration(milliseconds: 3000)
+            : const Duration(milliseconds: 3500))
         : (quick ? const Duration(seconds: 4) : const Duration(seconds: 12));
     final dio = Dio(
       BaseOptions(
@@ -326,6 +509,9 @@ class _AppConnectionResolver {
           }
         } on DioException catch (error) {
           if (CancelToken.isCancel(error)) rethrow;
+          // Transport/connection failures mean the host or port is unreachable;
+          // probing a second path on the same origin would only double the wait.
+          if (_isTransportFailure(error)) return null;
           // Try the next probe path.
         } catch (_) {
           // Try the next probe path.
@@ -337,6 +523,18 @@ class _AppConnectionResolver {
     }
 
     return null;
+  }
+
+  bool _isTransportFailure(DioException error) {
+    return switch (error.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout ||
+      DioExceptionType.connectionError ||
+      DioExceptionType.badCertificate =>
+        true,
+      _ => false,
+    };
   }
 
   bool _isBackendProbeResponse(String path, Response<dynamic> response) {

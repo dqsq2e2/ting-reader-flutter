@@ -810,4 +810,295 @@ extension _PlaybackMenus on _ExpandedPlayerState {
     introController.dispose();
     outroController.dispose();
   }
+
+  /// 顶部右上角「更多设置」统一入口：下载当前章、DLNA 投放、跳过片头片尾与音量调节。
+  /// AI 字幕开关与模型管理统一收归「个性化设置 → AI 识别」。
+  Future<void> _openMoreMenuSheet(PlayerState player, Book book) async {
+    final appState = AppScope.appOf(context);
+    final downloadState = AppScope.downloadOf(context);
+    final chapter = player.currentChapter;
+    if (chapter == null) return;
+    final canEditBook = appState.isAdmin;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return AnimatedBuilder(
+          animation: Listenable.merge(<Listenable>[player, downloadState]),
+          builder: (context, _) {
+            final activeChapter = player.currentChapter ?? chapter;
+            final downloadAction = _downloadActionFor(activeChapter);
+            final hasActionTiles = !appState.offlineMode || canEditBook;
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 460,
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+                ),
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                  decoration: BoxDecoration(
+                    color: context.cardColor,
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: context.faintBorder),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: context.isDark ? 0.52 : 0.18,
+                        ),
+                        blurRadius: 32,
+                        offset: const Offset(0, 14),
+                      ),
+                    ],
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: context.faintBorder,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                context.localeText('更多设置', 'More Settings'),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.pop(sheetContext),
+                              icon: const Icon(Icons.close_rounded),
+                              color: context.mutedText,
+                              tooltip: context.l10n.commonClose,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+
+                        if (hasActionTiles) ...[
+                          Container(
+                            decoration: BoxDecoration(
+                              color: context.isDark
+                                  ? AppColors.slate900.withValues(alpha: 0.55)
+                                  : AppColors.slate50,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: context.faintBorder),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                if (!appState.offlineMode) ...[
+                                  _MoreSheetActionTile(
+                                    icon: downloadAction.icon,
+                                    iconColor: downloadAction.active
+                                        ? AppColors.primary600
+                                        : context.mutedText,
+                                    title: context.localeText(
+                                      '下载当前章节',
+                                      'Download current chapter',
+                                    ),
+                                    subtitle: downloadAction.label,
+                                    onTap: () async {
+                                      Navigator.pop(sheetContext);
+                                      await _downloadCurrentChapter(player);
+                                    },
+                                  ),
+                                  Divider(
+                                      height: 1, color: context.faintBorder),
+                                  _MoreSheetActionTile(
+                                    icon: Icons.cast_rounded,
+                                    iconColor: context.mutedText,
+                                    title: context.localeText(
+                                      '投放到 DLNA 设备',
+                                      'Cast to DLNA',
+                                    ),
+                                    subtitle: context.localeText(
+                                      '将当前章节投屏到局域网音箱播放',
+                                      'Play this chapter on a local DLNA speaker',
+                                    ),
+                                    onTap: () async {
+                                      Navigator.pop(sheetContext);
+                                      if (!mounted) return;
+                                      await showModalBottomSheet<void>(
+                                        context: this.context,
+                                        useSafeArea: true,
+                                        builder: (_) => _CastSheet(
+                                          app: appState,
+                                          player: player,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  if (canEditBook)
+                                    Divider(
+                                      height: 1,
+                                      color: context.faintBorder,
+                                    ),
+                                ],
+                                if (canEditBook)
+                                  _MoreSheetActionTile(
+                                    icon: Icons.skip_next_rounded,
+                                    iconColor: context.mutedText,
+                                    title: context.localeText(
+                                      '跳过片头 / 片尾',
+                                      'Skip Intro / Outro',
+                                    ),
+                                    subtitle: context.localeText(
+                                      '片头 ${book.skipIntro} 秒 · 片尾 ${book.skipOutro} 秒',
+                                      'Intro ${book.skipIntro}s · Outro ${book.skipOutro}s',
+                                    ),
+                                    onTap: () async {
+                                      Navigator.pop(sheetContext);
+                                      if (!mounted) return;
+                                      await _openPlaybackSettings(player, book);
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
+                        // Inline volume slider card
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                          decoration: BoxDecoration(
+                            color: context.isDark
+                                ? AppColors.slate900.withValues(alpha: 0.55)
+                                : AppColors.slate50,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: context.faintBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    player.volume <= 0
+                                        ? Icons.volume_off_rounded
+                                        : Icons.volume_up_rounded,
+                                    size: 18,
+                                    color: context.mutedText,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      context.localeText('音量', 'Volume'),
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${(player.volume * 100).round()}%',
+                                    style: TextStyle(
+                                      color: context.mutedText,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Slider(
+                                min: 0,
+                                max: 1,
+                                value: player.volume.clamp(0, 1).toDouble(),
+                                activeColor: AppColors.primary600,
+                                onChanged: (value) => player.setVolume(value),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _MoreSheetActionTile extends StatelessWidget {
+  const _MoreSheetActionTile({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, size: 21, color: iconColor),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: context.mutedText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: context.tertiaryText,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

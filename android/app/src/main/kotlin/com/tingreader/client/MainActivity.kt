@@ -11,10 +11,16 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     private var notificationPermissionResult: MethodChannel.Result? = null
+    private val audioPcmDecoder = AudioPcmDecoder()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onDestroy() {
+        audioPcmDecoder.dispose()
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -27,6 +33,12 @@ class MainActivity : AudioServiceActivity() {
                 "requestNotificationPermission" -> requestNotificationPermission(result)
                 else -> result.notImplemented()
             }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "ting_reader/audio_decoder"
+        ).setMethodCallHandler { call, result ->
+            audioPcmDecoder.handle(call, result)
         }
     }
 

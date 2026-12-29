@@ -779,7 +779,7 @@ abstract class AppLocalizations {
   /// No description provided for @authBothAddressHint.
   ///
   /// In zh, this message translates to:
-  /// **'可同时填写两个地址；局域网内优先使用局域网地址。'**
+  /// **'可同时填写两个地址；连接时自动并发探测，内网可达时优先使用内网地址。'**
   String get authBothAddressHint;
 
   /// No description provided for @authOneAddressHint.

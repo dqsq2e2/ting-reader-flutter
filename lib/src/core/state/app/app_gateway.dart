@@ -234,24 +234,12 @@ extension _AppGateway on AppState {
     if ((isCancelled?.call() ?? false) || (cancelToken?.isCancelled ?? false)) {
       throw const _StartupCancelled();
     }
-    bool? sameSubnet;
-    try {
-      sameSubnet = await (debugSameSubnetOverride?.call(localServer) ??
-          isServerOnCurrentIpv4Subnet(localServer));
-    } catch (_) {
-      sameSubnet = null;
-    }
-    if ((isCancelled?.call() ?? false) || (cancelToken?.isCancelled ?? false)) {
-      throw const _StartupCancelled();
-    }
-    if (sameSubnet == false && !preferLocalServer) return null;
-
     try {
       return await _connections._resolveReachableServerUrl(
         _normalizeOptionalServerUrl(localServer),
         force: true,
-        quick: quick || sameSubnet == false,
-        fastLanProbe: sameSubnet == false,
+        quick: true,
+        fastLanProbe: true,
         cancelToken: cancelToken,
       );
     } on _StartupCancelled {

@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/captions/caption_models.dart';
+import '../../core/captions/caption_timeline.dart';
 import '../../core/models/models.dart';
 import '../../core/state/app_state.dart';
 import '../../core/state/books_state.dart';
+import '../../core/state/caption_state.dart';
 import '../../core/state/download_state.dart';
 import '../../core/state/player_state.dart';
 import '../../core/theme/app_theme.dart';
@@ -21,6 +26,7 @@ import '../../shared/common/common_widgets.dart';
 import '../../shared/common/media_widgets.dart';
 import '../mine/bookmarks_page.dart';
 
+part 'parts/caption_article_view.dart';
 part 'parts/cast_sheet.dart';
 part 'parts/chapter_sheet.dart';
 part 'parts/collapsed_mini_player.dart';
@@ -605,7 +611,12 @@ class _MiniPlayerState extends State<MiniPlayer> {
 }
 
 class ExpandedPlayerOverlay extends StatelessWidget {
-  const ExpandedPlayerOverlay({super.key});
+  const ExpandedPlayerOverlay({
+    super.key,
+    this.onOpenAiSettings,
+  });
+
+  final VoidCallback? onOpenAiSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -616,7 +627,10 @@ class ExpandedPlayerOverlay extends StatelessWidget {
         if (!player.isExpanded || !player.hasChapter) {
           return const SizedBox.shrink();
         }
-        return _ExpandedPlayer(player: player);
+        return _ExpandedPlayer(
+          player: player,
+          onOpenAiSettings: onOpenAiSettings,
+        );
       },
     );
   }

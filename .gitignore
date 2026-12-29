@@ -79,12 +79,20 @@ test/*
 !test/home_progressive_test.dart
 !test/fnos_folder_auth_test.dart
 !test/backup_page_test.dart
+!test/caption_timeline_test.dart
+!test/immersive_player_layout_test.dart
 preview_screenshots/
 real_compare_screenshots/
 web_compare_screenshots/
 
 # Unused local font experiments; the app uses platform fonts.
 assets/fonts/
+
+# Offline caption model bundles (populated during CI offline-models builds only).
+assets/models/*.tar.*
+assets/models/*.zip
+assets/models/*.onnx
+assets/models/*.txt
 
 # Keep vendored plugin runtime sources, skip their demo/test payload.
 third_party/**/example/
